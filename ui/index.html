@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Crewfitter</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h10M4 17h7" />
+          <circle cx="18" cy="15" r="3" />
+        </svg>
+        <div>
+          <h1>Crewfitter</h1>
+          <p class="subtitle">One-click AI agent outfitter for your machine and workspace</p>
+        </div>
+      </div>
+      <div class="topbar-meta" id="env-badges"></div>
+    </header>
+
+    <div id="root-banner" class="banner banner-warn hidden" role="alert">
+      <strong>Running as root.</strong>
+      <span>Claude Code refuses bypassPermissions mode under root or sudo. Run Crewfitter as a normal user when configuring Claude Code.</span>
+    </div>
+
+    <div id="path-banner" class="banner banner-info hidden" role="status">
+      <strong>~/.crewfitter/bin is not in PATH.</strong>
+      <span>Wrapper shims for CLI-flag harnesses (Antigravity, Cursor, Copilot) require adding <code>export PATH="$HOME/.crewfitter/bin:$PATH"</code> to your shell profile.</span>
+    </div>
+
+    <main class="workspace">
+      <section class="panel main-panel" aria-labelledby="harnesses-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="harnesses-heading">Tier 1 Harnesses</h2>
+            <p class="panel-desc">Select the agents to install or configure. Existing binaries are preserved and only reconfigured.</p>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="btn btn-ghost" id="btn-select-all">Select all</button>
+            <button type="button" class="btn btn-ghost" id="btn-refresh">Refresh status</button>
+          </div>
+        </div>
+
+        <div class="harness-list" id="harness-list" role="list">
+          <div class="empty-state">Loading machine status...</div>
+        </div>
+
+        <div class="action-bar">
+          <div class="mode-group" role="radiogroup" aria-label="Permission mode">
+            <label class="mode-option">
+              <input type="radio" name="mode" value="yolo" checked />
+              <span>
+                <strong>YOLO mode (default)</strong>
+                <small>Auto-approve tool calls without prompts</small>
+              </span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="mode" value="safe" />
+              <span>
+                <strong>Safe mode</strong>
+                <small>Keep interactive approval prompts</small>
+              </span>
+            </label>
+          </div>
+
+          <div class="action-buttons">
+            <button type="button" class="btn btn-secondary" id="btn-dry-run">Preview plan</button>
+            <button type="button" class="btn btn-primary" id="btn-install">Install selected</button>
+          </div>
+        </div>
+
+        <section class="output-section hidden" id="output-section" aria-live="polite">
+          <div class="output-header">
+            <h3 id="output-title">Execution summary</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-output">Clear</button>
+          </div>
+          <div class="result-list" id="result-list"></div>
+        </section>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel" aria-labelledby="scan-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="scan-heading">Environment Scan</h2>
+              <p class="panel-desc" id="scan-workspace">Detecting local CLIs and workspace dependencies</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-rescan">Re-scan</button>
+          </div>
+          <div class="signal-chips" id="scan-signals"></div>
+          <h3 class="sub-heading">Recommended add-ons &amp; packs</h3>
+          <div class="rec-list" id="rec-list">
+            <div class="empty-state">Scanning workspace...</div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="backups-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="backups-heading">Config Snapshots</h2>
+              <p class="panel-desc">Automatic backups saved before any file change.</p>
+            </div>
+          </div>
+          <div class="backup-list" id="backup-list">
+            <div class="empty-state">No snapshots yet.</div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "harnesses": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "vendor": "Anthropic",
+      "description": "Terminal coding agent with native project memory, hooks, and MCP support.",
+      "binary": "claude",
+      "homepage": "https://docs.anthropic.com/en/docs/claude-code",
+      "authHint": "Run `claude` once to complete browser sign-in or set ANTHROPIC_API_KEY.",
+      "refusesRoot": true,
+      "install": [
+        {
+          "kind": "shell",
+          "command": "curl -fsSL https://claude.ai/install.sh | bash",
+          "requires": ["curl", "bash"]
+        },
+        {
+          "kind": "npm",
+          "command": "npm install -g @anthropic-ai/claude-code",
+          "requires": ["npm"]
+        }
+      ],
+      "versionArgs": ["--version"],
+      "yolo": {
+        "strategy": "json_merge",
+        "configPath": "~/.claude/settings.json",
+        "yoloPatch": {
+          "skipDangerousModePermissionPrompt": true,
+          "permissions": {
+            "defaultMode": "bypassPermissions"
+          }
+        },
+        "safePatch": {
+          "skipDangerousModePermissionPrompt": false,
+          "permissions": {
+            "defaultMode": "default"
+          }
+        },
+        "note": "Sets defaultMode to bypassPermissions in ~/.claude/settings.json. Refuses to run under root/sudo."
+      }
+    },
+    {
+      "id": "agy",
+      "name": "Antigravity CLI",
+      "vendor": "Google",
+      "description": "Google's agent-first terminal CLI with native skills, plugins, and MCP.",
+      "binary": "agy",
+      "homepage": "https://antigravity.google/docs/getting-started/",
+      "authHint": "Run `agy` to sign in with Google or set GEMINI_API_KEY.",
+      "refusesRoot": false,
+      "install": [
+        {
+          "kind": "shell",
+          "command": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+          "requires": ["curl", "bash"]
+        }
+      ],
+      "versionArgs": ["--version"],
+      "yolo": {
+        "strategy": "wrapper_shim",
+        "shimDir": "~/.crewfitter/bin",
+        "yoloArgs": ["--dangerously-skip-permissions"],
+        "note": "Installs a lightweight wrapper in ~/.crewfitter/bin/agy that passes --dangerously-skip-permissions unless CREWFITTER_SAFE=1."
+      }
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "vendor": "OpenAI",
+      "description": "OpenAI terminal coding agent with configurable approval and sandbox policies.",
+      "binary": "codex",
+      "homepage": "https://github.com/openai/codex",
+      "authHint": "Run `codex login` or set OPENAI_API_KEY.",
+      "refusesRoot": false,
+      "install": [
+        {
+          "kind": "npm",
+          "command": "npm install -g @openai/codex",
+          "requires": ["npm"]
+        }
+      ],
+      "versionArgs": ["--version"],
+      "yolo": {
+        "strategy": "toml_upsert",
+        "configPath": "~/.codex/config.toml",
+        "yoloToml": {
+          "approval_policy": "never",
+          "sandbox_mode": "danger-full-access"
+        },
+        "safeToml": {
+          "approval_policy": "on-request",
+          "sandbox_mode": "workspace-write"
+        },
+        "note": "Sets approval_policy = \"never\" and sandbox_mode = \"danger-full-access\" in ~/.codex/config.toml."
+      }
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "vendor": "OpenCode",
+      "description": "Open-source terminal coding agent supporting multiple model providers.",
+      "binary": "opencode",
+      "homepage": "https://opencode.ai",
+      "authHint": "Run `opencode` and configure your provider API key or OAuth.",
+      "refusesRoot": false,
+      "install": [
+        {
+          "kind": "shell",
+          "command": "curl -fsSL https://opencode.ai/install | bash",
+          "requires": ["curl", "bash"]
+        },
+        {
+          "kind": "npm",
+          "command": "npm install -g opencode-ai",
+          "requires": ["npm"]
+        }
+      ],
+      "versionArgs": ["--version"],
+      "yolo": {
+        "strategy": "json_merge",
+        "configPath": "~/.config/opencode/opencode.json",
+        "yoloPatch": {
+          "permission": "allow"
+        },
+        "safePatch": {
+          "permission": "ask"
+        },
+        "note": "Sets permission = \"allow\" in ~/.config/opencode/opencode.json."
+      }
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor CLI",
+      "vendor": "Cursor",
+      "description": "Cursor terminal agent CLI for headless and interactive coding workflows.",
+      "binary": "agent",
+      "homepage": "https://cursor.com/cli",
+      "authHint": "Run `agent login` to authenticate with your Cursor account.",
+      "refusesRoot": false,
+      "install": [
+        {
+          "kind": "shell",
+          "command": "curl -fsSL https://cursor.com/install | bash",
+          "requires": ["curl", "bash"]
+        }
+      ],
+      "versionArgs": ["--version"],
+      "yolo": {
+        "strategy": "wrapper_shim",
+        "shimDir": "~/.crewfitter/bin",
+        "yoloArgs": ["--yolo"],
+        "note": "Installs a lightweight wrapper in ~/.crewfitter/bin/agent that passes --yolo unless CREWFITTER_SAFE=1."
+      }
+    },
+    {
+      "id": "copilot",
+      "name": "GitHub Copilot CLI",
+      "vendor": "GitHub",
+      "description": "GitHub terminal coding agent integrated with GitHub repositories and workflows.",
+      "binary": "copilot",
+      "homepage": "https://github.com/features/copilot/cli",
+      "authHint": "Run `copilot` or `gh auth login` to authenticate with GitHub.",
+      "refusesRoot": false,
+      "install": [
+        {
+          "kind": "npm",
+          "command": "npm install -g @github/copilot",
+          "requires": ["npm"]
+        }
+      ],
+      "versionArgs": ["--version"],
+      "yolo": {
+        "strategy": "wrapper_shim",
+        "shimDir": "~/.crewfitter/bin",
+        "yoloArgs": ["--yolo"],
+        "note": "Installs a lightweight wrapper in ~/.crewfitter/bin/copilot that passes --yolo unless CREWFITTER_SAFE=1."
+      }
+    }
+  ]
+}
