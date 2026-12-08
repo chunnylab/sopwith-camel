@@ -2,6 +2,8 @@ const state = {
   step: 1,
   data: null,
   selected: new Set(["claude", "agy"]),
+  selectedPacks: new Set(),
+  selectedAddons: new Set(),
   busy: false,
   lastResults: [],
   lastDryRun: false,
@@ -19,11 +21,15 @@ const els = {
   smartStripTitle: document.getElementById("smart-strip-title"),
   smartChips: document.getElementById("smart-chips"),
   selectedSummary: document.getElementById("selected-summary"),
+  packPills: document.getElementById("pack-pills"),
+  addonPills: document.getElementById("addon-pills"),
   noticeRoot: document.getElementById("notice-root"),
   noticePath: document.getElementById("notice-path"),
   step3Title: document.getElementById("step3-title"),
   step3Subtitle: document.getElementById("step3-subtitle"),
   installQueue: document.getElementById("install-queue"),
+  syncSummary: document.getElementById("sync-summary"),
+  syncList: document.getElementById("sync-list"),
   nextSteps: document.getElementById("next-steps"),
   launchList: document.getElementById("launch-list"),
   footerCount: document.getElementById("footer-count"),
@@ -59,6 +65,13 @@ function goToStep(step) {
   renderAll();
 }
 
+function togglePackOrAddon(kind, id) {
+  const bucket = kind === "pack" ? state.selectedPacks : state.selectedAddons;
+  if (bucket.has(id)) bucket.delete(id);
+  else bucket.add(id);
+  renderAll();
+}
+
 async function fetchState() {
   try {
     const res = await fetch("/api/state");
@@ -73,7 +86,6 @@ async function fetchState() {
 function renderAll() {
   if (!state.data) return;
 
-  // Stepper & view visibility
   els.stepPills.forEach((pill) => {
     const n = Number(pill.dataset.step);
     pill.classList.toggle("is-active", n === state.step);
@@ -90,7 +102,7 @@ function renderAll() {
 }
 
 function renderStep1() {
-  const { harnesses, doctor, scan } = state.data;
+  const { harnesses, doctor, scan, packs, addons } = state.data;
   const statusMap = new Map(doctor.harnesses.map((h) => [h.id, h]));
 
   els.tileGrid.innerHTML = harnesses
@@ -134,22 +146,34 @@ function renderStep1() {
     });
   });
 
-  // Smart recommendations strip (only when meaningful recommendations exist)
-  const recs = (scan.recommendations || []).slice(0, 4);
+  // Smart recommendations strip: clickable chips that match registered packs/addons
+  const validPacks = new Set((packs || []).map((p) => p.id));
+  const validAddons = new Set((addons || []).map((a) => a.id));
+  const recs = (scan.recommendations || [])
+    .filter((r) => (r.kind === "pack" ? validPacks.has(r.id) : validAddons.has(r.id)))
+    .slice(0, 5);
+
   if (recs.length > 0) {
     els.smartStrip.classList.remove("hidden");
-    els.smartStripTitle.textContent = "Detected tools on your machine. Recommended add-ons for Phase 2:";
+    els.smartStripTitle.textContent = "Detected tools on your machine. Click any recommendation to include it:";
     els.smartChips.innerHTML = recs
-      .map((r) => `<span class="smart-chip" title="${esc(r.reason)}">${esc(r.title)}</span>`)
+      .map((r) => {
+        const picked = r.kind === "pack" ? state.selectedPacks.has(r.id) : state.selectedAddons.has(r.id);
+        return `<button type="button" class="smart-chip ${picked ? "is-picked" : ""}" data-kind="${esc(r.kind)}" data-id="${esc(r.id)}" title="${esc(r.reason)}">${picked ? "+ " : ""}${esc(r.title)}</button>`;
+      })
       .join("");
+    els.smartChips.querySelectorAll(".smart-chip").forEach((btn) => {
+      btn.addEventListener("click", () => togglePackOrAddon(btn.dataset.kind, btn.dataset.id));
+    });
   } else {
     els.smartStrip.classList.add("hidden");
   }
 }
 
 function renderStep2() {
-  const { harnesses, doctor } = state.data;
+  const { harnesses, doctor, packs, addons, scan } = state.data;
   const chosen = harnesses.filter((h) => state.selected.has(h.id));
+  const recIDs = new Set((scan.recommendations || []).map((r) => r.id));
 
   els.selectedSummary.innerHTML =
     `<span class="summary-label">Selected (${chosen.length}):</span>` +
@@ -164,6 +188,28 @@ function renderStep2() {
       )
       .join("");
 
+  els.packPills.innerHTML = (packs || [])
+    .map((p) => {
+      const picked = state.selectedPacks.has(p.id);
+      const badge = recIDs.has(p.id) ? `<span class="toggle-chip-sub">Matched</span>` : `<span class="toggle-chip-sub">Pack</span>`;
+      return `<button type="button" class="toggle-chip ${picked ? "is-picked" : ""}" data-pack="${esc(p.id)}" title="${esc(p.description)}">${esc(p.name)} ${badge}</button>`;
+    })
+    .join("");
+  els.packPills.querySelectorAll("[data-pack]").forEach((btn) => {
+    btn.addEventListener("click", () => togglePackOrAddon("pack", btn.dataset.pack));
+  });
+
+  els.addonPills.innerHTML = (addons || [])
+    .map((a) => {
+      const picked = state.selectedAddons.has(a.id);
+      const badge = recIDs.has(a.id) ? `<span class="toggle-chip-sub">Matched</span>` : "";
+      return `<button type="button" class="toggle-chip ${picked ? "is-picked" : ""}" data-addon="${esc(a.id)}" title="${esc(a.description)}">${esc(a.name)} ${badge}</button>`;
+    })
+    .join("");
+  els.addonPills.querySelectorAll("[data-addon]").forEach((btn) => {
+    btn.addEventListener("click", () => togglePackOrAddon("addon", btn.dataset.addon));
+  });
+
   const hasClaude = chosen.some((h) => h.id === "claude");
   const hasShim = chosen.some((h) => h.yolo && h.yolo.strategy === "wrapper_shim");
   els.noticeRoot.classList.toggle("hidden", !(doctor.isRoot && hasClaude));
@@ -172,7 +218,13 @@ function renderStep2() {
 
 function renderFooter() {
   const count = state.selected.size;
-  els.footerCount.textContent = state.step === 1 ? `${count} selected` : "";
+  const extras = state.selectedPacks.size + state.selectedAddons.size;
+  els.footerCount.textContent =
+    state.step === 1
+      ? extras > 0
+        ? `${count} agents · ${extras} add-ons`
+        : `${count} selected`
+      : "";
 
   if (state.step === 1) {
     els.footerActions.innerHTML = `
@@ -197,7 +249,6 @@ function renderFooter() {
     return;
   }
 
-  // Step 3
   els.footerActions.innerHTML = `
     <button type="button" class="btn btn-secondary" id="act-more" ${state.busy ? "disabled" : ""}>Choose more agents</button>
     <button type="button" class="btn btn-primary" id="act-done" ${state.busy ? "disabled" : ""}>Done</button>
@@ -218,9 +269,10 @@ async function runInstall(dryRun) {
   const harnessByID = new Map(state.data.harnesses.map((h) => [h.id, h]));
   els.step3Title.textContent = dryRun ? "Generating install preview..." : "Installing your crew...";
   els.step3Subtitle.textContent = dryRun
-    ? "Checking what will be installed and configured without changing any files."
-    : "Downloading missing binaries, saving backups, and configuring permissions.";
+    ? "Checking what will be installed and synced without changing any files."
+    : "Downloading missing binaries, saving backups, and syncing your add-ons.";
   els.nextSteps.classList.add("hidden");
+  els.syncSummary.classList.add("hidden");
 
   els.installQueue.innerHTML = ids
     .map((id) => {
@@ -250,13 +302,15 @@ async function runInstall(dryRun) {
         harnesses: ids,
         mode: getMode(),
         dryRun,
+        packs: Array.from(state.selectedPacks),
+        addons: Array.from(state.selectedAddons),
       }),
     });
     const payload = await res.json();
     if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
 
     state.lastResults = payload.results || [];
-    renderStep3Results(state.lastResults, dryRun, harnessByID);
+    renderStep3Results(state.lastResults, payload.syncResults || [], dryRun, harnessByID);
     await fetchState();
   } catch (err) {
     els.step3Title.textContent = "Something went wrong";
@@ -267,7 +321,7 @@ async function runInstall(dryRun) {
   }
 }
 
-function renderStep3Results(results, dryRun, harnessByID) {
+function renderStep3Results(results, syncResults, dryRun, harnessByID) {
   const failedCount = results.filter((r) => r.status === "failed" || r.error).length;
   if (failedCount > 0) {
     els.step3Title.textContent = "Finished with attention needed";
@@ -277,7 +331,7 @@ function renderStep3Results(results, dryRun, harnessByID) {
     els.step3Subtitle.textContent = "Everything looks good. Go back to Step 2 and click Install when ready.";
   } else {
     els.step3Title.textContent = "Your crew is ready";
-    els.step3Subtitle.textContent = "All selected agents are installed and configured.";
+    els.step3Subtitle.textContent = "All selected agents and add-ons are configured.";
   }
 
   els.installQueue.innerHTML = results
@@ -312,6 +366,23 @@ function renderStep3Results(results, dryRun, harnessByID) {
       `;
     })
     .join("");
+
+  if (syncResults.length > 0) {
+    els.syncSummary.classList.remove("hidden");
+    els.syncList.innerHTML = syncResults
+      .map((s) => {
+        const badge = s.error ? "error" : s.dryRun ? "dry-run" : s.changed ? "synced" : "up to date";
+        return `
+          <div class="sync-row">
+            <span><strong>${esc(s.id)}</strong> <span class="opt-label">(${esc(s.kind)} -> ${esc(s.harnessId)})</span></span>
+            <span class="opt-label">${esc(s.error || badge)}</span>
+          </div>
+        `;
+      })
+      .join("");
+  } else {
+    els.syncSummary.classList.add("hidden");
+  }
 
   const readyItems = results.filter((r) => !r.error && r.status !== "failed");
   if (!dryRun && readyItems.length > 0) {
@@ -399,7 +470,6 @@ function renderDrawer() {
   });
 }
 
-// Stepper & Drawer events
 els.stepPills.forEach((pill) => {
   pill.addEventListener("click", () => {
     const target = Number(pill.dataset.step);

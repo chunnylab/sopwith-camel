@@ -6,3 +6,8 @@ import _ "embed"
 //
 //go:embed harnesses.json
 var DefaultHarnessesJSON []byte
+
+// DefaultAddonsJSON is the embedded declarative MCP add-ons, skills, and role packs registry.
+//
+//go:embed addons.json
+var DefaultAddonsJSON []byte

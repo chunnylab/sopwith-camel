@@ -387,11 +387,117 @@ code {
 .smart-chip {
   font-size: 0.76rem;
   font-weight: 550;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: #ffffff;
   color: #115e59;
-  border: 1px solid rgba(15, 118, 110, 0.2);
+  border: 1px solid rgba(15, 118, 110, 0.24);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.smart-chip:hover {
+  border-color: var(--accent);
+}
+
+.smart-chip.is-picked {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+/* Step 2: Role packs & MCP add-ons */
+.addons-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.addons-header h2 {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 660;
+}
+
+.opt-label {
+  font-weight: 450;
+  color: var(--ink-soft);
+}
+
+.addons-header p {
+  margin: 2px 0 11px;
+  font-size: 0.81rem;
+  color: var(--ink-muted);
+}
+
+.pack-pills, .addon-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.addon-pills {
+  margin-top: 8px;
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.toggle-chip:hover {
+  background: var(--surface);
+}
+
+.toggle-chip.is-picked {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.toggle-chip-sub {
+  font-size: 0.72rem;
+  opacity: 0.72;
+}
+
+.sync-summary {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.sync-summary h2 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  font-weight: 660;
+}
+
+.sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.81rem;
 }
 
 /* Step 2: Mode Cards */

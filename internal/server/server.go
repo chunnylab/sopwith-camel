@@ -6,27 +6,41 @@ import (
 	"net/http"
 
 	"github.com/crewfitter/crewfitter/internal/backup"
+	"github.com/crewfitter/crewfitter/internal/configpatch"
 	"github.com/crewfitter/crewfitter/internal/doctor"
 	"github.com/crewfitter/crewfitter/internal/installer"
 	"github.com/crewfitter/crewfitter/internal/registry"
 	"github.com/crewfitter/crewfitter/internal/scanner"
+	"github.com/crewfitter/crewfitter/internal/syncer"
 	"github.com/crewfitter/crewfitter/ui"
 )
 
 type Server struct {
 	catalog      *registry.Catalog
+	addons       *registry.AddonsCatalog
 	doctor       *doctor.Checker
 	installer    *installer.Service
+	syncer       *syncer.Engine
 	backups      *backup.Store
 	homeDir      string
 	workspaceDir string
 }
 
-func New(cat *registry.Catalog, doc *doctor.Checker, inst *installer.Service, backups *backup.Store, homeDir, workspaceDir string) *Server {
+func New(
+	cat *registry.Catalog,
+	addons *registry.AddonsCatalog,
+	doc *doctor.Checker,
+	inst *installer.Service,
+	syncEng *syncer.Engine,
+	backups *backup.Store,
+	homeDir, workspaceDir string,
+) *Server {
 	return &Server{
 		catalog:      cat,
+		addons:       addons,
 		doctor:       doc,
 		installer:    inst,
+		syncer:       syncEng,
 		backups:      backups,
 		homeDir:      homeDir,
 		workspaceDir: workspaceDir,
@@ -37,6 +51,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/state", s.handleState)
 	mux.HandleFunc("/api/install", s.handleInstall)
+	mux.HandleFunc("/api/sync", s.handleSync)
 	mux.HandleFunc("/api/rollback", s.handleRollback)
 
 	staticFS, err := fs.Sub(ui.Assets, ".")
@@ -62,6 +77,8 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"harnesses": s.catalog.List(),
+		"packs":     s.addons.ListPacks(),
+		"addons":    s.addons.ListAddons(),
 		"doctor":    docReport,
 		"scan":      scanReport,
 		"backups":   snaps,
@@ -74,22 +91,70 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req installer.Request
+	var req struct {
+		Harnesses      []string         `json:"harnesses"`
+		Mode           configpatch.Mode `json:"mode"`
+		DryRun         bool             `json:"dryRun"`
+		ForceReinstall bool             `json:"forceReinstall,omitempty"`
+		Packs          []string         `json:"packs,omitempty"`
+		Addons         []string         `json:"addons,omitempty"`
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
 		return
 	}
 
-	results, err := s.installer.Install(r.Context(), req, nil)
+	results, err := s.installer.Install(r.Context(), installer.Request{
+		HarnessIDs:     req.Harnesses,
+		Mode:           req.Mode,
+		DryRun:         req.DryRun,
+		ForceReinstall: req.ForceReinstall,
+	}, nil)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
+	var syncResults []syncer.SyncItem
+	if (len(req.Packs) > 0 || len(req.Addons) > 0) && s.syncer != nil {
+		syncResults, err = s.syncer.Sync(syncer.Request{
+			HarnessIDs: req.Harnesses,
+			PackIDs:    req.Packs,
+			AddonIDs:   req.Addons,
+			DryRun:     req.DryRun,
+		})
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"results": results,
+		"results":     results,
+		"syncResults": syncResults,
 	})
+}
+
+func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	var req syncer.Request
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+		return
+	}
+
+	items, err := s.syncer.Sync(req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"syncResults": items})
 }
 
 func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {

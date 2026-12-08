@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "addons": [
+    {
+      "id": "aws-mcp",
+      "name": "AWS Core MCP",
+      "description": "Official AWS MCP server for cloud guidance and AWS workflow automation.",
+      "category": "cloud",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["awslabs.core-mcp-server@latest"]
+    },
+    {
+      "id": "aws-docs",
+      "name": "AWS Docs MCP",
+      "description": "Search and read up-to-date AWS documentation directly inside your agent.",
+      "category": "cloud",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["awslabs.aws-documentation-mcp-server@latest"]
+    },
+    {
+      "id": "terraform-mcp",
+      "name": "Terraform MCP",
+      "description": "Query Terraform providers, modules, and registry schemas safely.",
+      "category": "cloud",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@hashicorp/terraform-mcp-server"]
+    },
+    {
+      "id": "gcloud-mcp",
+      "name": "Google Cloud MCP",
+      "description": "Run read and operational Google Cloud workflows from your coding agent.",
+      "category": "cloud",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@google-cloud/gcloud-mcp"]
+    },
+    {
+      "id": "playwright-mcp",
+      "name": "Playwright Browser MCP",
+      "description": "Drive a real browser to test UI flows, screenshots, and console errors.",
+      "category": "frontend",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"]
+    },
+    {
+      "id": "github-mcp",
+      "name": "GitHub MCP",
+      "description": "Inspect issues, pull requests, branches, and repository code via GitHub.",
+      "category": "developer",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"]
+    },
+    {
+      "id": "context7-mcp",
+      "name": "Context7 Live Docs MCP",
+      "description": "Fetch current library and framework documentation directly into context.",
+      "category": "developer",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"]
+    }
+  ],
+  "skills": [
+    {
+      "id": "frontend-craft",
+      "name": "Frontend Craft",
+      "description": "UI layout discipline, accessibility checks, and live browser verification.",
+      "content": "---\nname: frontend-craft\ndescription: Maintain clean visual hierarchy, keyboard accessibility, responsive layout, and live browser verification when editing frontend code.\n---\n\n# Frontend Craft\n\n1. Check contrast (>= 4.5:1 for body text), focus rings, and responsive breakpoints (desktop and mobile).\n2. Handle loading, empty, and error states explicitly.\n3. Verify rendered UI changes in a real browser before finishing.\n"
+    },
+    {
+      "id": "backend-api",
+      "name": "Backend API Discipline",
+      "description": "Boundary validation, idempotent handlers, and explicit error handling.",
+      "content": "---\nname: backend-api\ndescription: Enforce strict input validation at API boundaries, idempotent state transitions, and explicit error wrapping.\n---\n\n# Backend API Discipline\n\n1. Validate and sanitize all external input at system boundaries.\n2. Keep state mutations idempotent and atomic.\n3. Return actionable error messages without leaking internal secrets.\n"
+    },
+    {
+      "id": "cloud-infra-safety",
+      "name": "Cloud & Infra Safety",
+      "description": "Plan-before-apply guardrails for AWS, Terraform, and Kubernetes.",
+      "content": "---\nname: cloud-infra-safety\ndescription: Apply safe infrastructure workflows for Terraform, AWS, and Kubernetes changes.\n---\n\n# Cloud & Infra Safety\n\n1. Always inspect a dry-run or plan output before applying infrastructure changes.\n2. Never hardcode credentials or commit secret files.\n3. Prefer least-privilege IAM policies and reversible deployments.\n"
+    },
+    {
+      "id": "testing-discipline",
+      "name": "Verification Before Completion",
+      "description": "Run real unit and runtime checks before declaring any task done.",
+      "content": "---\nname: testing-discipline\ndescription: Verify every code change with fresh test and runtime output before claiming completion.\n---\n\n# Verification Before Completion\n\n1. Reproduce failures before patching.\n2. Run the full relevant test suite and inspect the actual output.\n3. Never claim success based only on compilation.\n"
+    }
+  ],
+  "packs": [
+    {
+      "id": "frontend-pack",
+      "name": "Frontend Developer",
+      "description": "Live browser verification, current framework docs, and UI craft skills.",
+      "addons": ["playwright-mcp", "context7-mcp"],
+      "skills": ["frontend-craft", "testing-discipline"]
+    },
+    {
+      "id": "backend-pack",
+      "name": "Backend Engineer",
+      "description": "GitHub integration, live library docs, and API reliability skills.",
+      "addons": ["github-mcp", "context7-mcp"],
+      "skills": ["backend-api", "testing-discipline"]
+    },
+    {
+      "id": "cloud-devops-pack",
+      "name": "Cloud & DevOps",
+      "description": "AWS, Terraform, and Google Cloud MCP servers plus infrastructure guardrails.",
+      "addons": ["aws-mcp", "aws-docs", "terraform-mcp", "gcloud-mcp"],
+      "skills": ["cloud-infra-safety", "testing-discipline"]
+    },
+    {
+      "id": "fullstack-pack",
+      "name": "Fullstack Builder",
+      "description": "End-to-end browser, GitHub, and live docs MCPs with frontend and backend skills.",
+      "addons": ["playwright-mcp", "github-mcp", "context7-mcp"],
+      "skills": ["frontend-craft", "backend-api", "testing-discipline"]
+    }
+  ]
+}

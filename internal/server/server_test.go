@@ -13,6 +13,7 @@ import (
 	"github.com/crewfitter/crewfitter/internal/doctor"
 	"github.com/crewfitter/crewfitter/internal/installer"
 	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/crewfitter/crewfitter/internal/syncer"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -23,11 +24,16 @@ func newTestServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	addons, err := registry.LoadDefaultAddons()
+	if err != nil {
+		t.Fatal(err)
+	}
 	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
 	patcher := configpatch.NewEngine(home, store)
 	doc := doctor.NewChecker(home, patcher)
 	inst := installer.NewService(cat, patcher)
-	return New(cat, doc, inst, store, home, ws)
+	syncEng := syncer.NewEngine(home, addons, store)
+	return New(cat, addons, doc, inst, syncEng, store, home, ws)
 }
 
 func TestStateAndStaticUI(t *testing.T) {
@@ -52,9 +58,12 @@ func TestStateAndStaticUI(t *testing.T) {
 	if len(payload["harnesses"].([]any)) != 6 {
 		t.Fatalf("expected 6 harnesses in /api/state")
 	}
+	if len(payload["packs"].([]any)) != 4 {
+		t.Fatalf("expected 4 packs in /api/state")
+	}
 }
 
-func TestInstallAndRollbackValidation(t *testing.T) {
+func TestInstallSyncAndRollbackValidation(t *testing.T) {
 	srv := newTestServer(t)
 	h := srv.Handler()
 
@@ -70,6 +79,13 @@ func TestInstallAndRollbackValidation(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/install", bytes.NewBufferString(`{"harnesses":["unknown"],"dryRun":true}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("POST /api/install unknown code=%d, want 400", rec.Code)
+	}
+
+	// Dry-run sync via /api/sync succeeds
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/sync", bytes.NewBufferString(`{"harnesses":["claude"],"packs":["frontend-pack"],"dryRun":true}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/sync dryRun code=%d, want 200", rec.Code)
 	}
 
 	// Reject path traversal on rollback

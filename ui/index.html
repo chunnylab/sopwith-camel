@@ -102,6 +102,15 @@
 
           <div class="selected-summary" id="selected-summary"></div>
 
+          <div class="addons-section">
+            <div class="addons-header">
+              <h2>Role packs &amp; MCP add-ons <span class="opt-label">(optional)</span></h2>
+              <p>Synced automatically across every selected agent.</p>
+            </div>
+            <div class="pack-pills" id="pack-pills"></div>
+            <div class="addon-pills" id="addon-pills"></div>
+          </div>
+
           <div class="notice notice-warn hidden" id="notice-root" role="alert">
             <strong>Running as root.</strong> Claude Code refuses Autopilot mode under root or sudo. Run Crewfitter as your regular user account.
           </div>
@@ -118,6 +127,11 @@
           </div>
 
           <div class="install-queue" id="install-queue"></div>
+
+          <div class="sync-summary hidden" id="sync-summary">
+            <h2>Synced MCP servers &amp; skills</h2>
+            <div class="sync-list" id="sync-list"></div>
+          </div>
 
           <div class="next-steps hidden" id="next-steps">
             <h2>Ready to launch</h2>

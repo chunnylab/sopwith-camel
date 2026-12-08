@@ -21,6 +21,7 @@ import (
 	"github.com/crewfitter/crewfitter/internal/registry"
 	"github.com/crewfitter/crewfitter/internal/scanner"
 	"github.com/crewfitter/crewfitter/internal/server"
+	"github.com/crewfitter/crewfitter/internal/syncer"
 )
 
 func main() {
@@ -44,27 +45,36 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	addons, err := registry.LoadDefaultAddons()
+	if err != nil {
+		return err
+	}
 	store := backup.NewStore(filepath.Join(homeDir, ".crewfitter", "backups"))
 	patcher := configpatch.NewEngine(homeDir, store)
 	doc := doctor.NewChecker(homeDir, patcher)
 	inst := installer.NewService(cat, patcher)
+	syncEng := syncer.NewEngine(homeDir, addons, store)
 
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return runGUI(args, cat, doc, inst, store, homeDir, workspaceDir)
+		return runGUI(args, cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
 	}
 
 	cmd, rest := args[0], args[1:]
 	switch cmd {
 	case "gui", "serve":
-		return runGUI(rest, cat, doc, inst, store, homeDir, workspaceDir)
+		return runGUI(rest, cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
 	case "list":
 		return runList(cat)
+	case "packs":
+		return runPacks(addons)
 	case "scan":
 		return runScan(workspaceDir, homeDir)
 	case "doctor":
 		return runDoctor(cat, doc)
 	case "install":
 		return runInstall(rest, inst)
+	case "sync":
+		return runSync(rest, syncEng)
 	case "rollback":
 		return runRollback(rest, store)
 	case "help", "-h", "--help":
@@ -75,7 +85,7 @@ func run(args []string) error {
 	}
 }
 
-func runGUI(args []string, cat *registry.Catalog, doc *doctor.Checker, inst *installer.Service, store *backup.Store, homeDir, workspaceDir string) error {
+func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog, doc *doctor.Checker, inst *installer.Service, syncEng *syncer.Engine, store *backup.Store, homeDir, workspaceDir string) error {
 	fs := flag.NewFlagSet("gui", flag.ContinueOnError)
 	bind := fs.String("bind", "127.0.0.1", "address to bind HTTP server (use 0.0.0.0 for remote/Tailscale)")
 	port := fs.Int("port", 4242, "port for local Web GUI")
@@ -84,7 +94,7 @@ func runGUI(args []string, cat *registry.Catalog, doc *doctor.Checker, inst *ins
 	}
 
 	addr := net.JoinHostPort(*bind, fmt.Sprintf("%d", *port))
-	srv := server.New(cat, doc, inst, store, homeDir, workspaceDir)
+	srv := server.New(cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),
@@ -124,6 +134,19 @@ func runList(cat *registry.Catalog) error {
 	fmt.Printf("%-10s %-20s %-10s %s\n", "ID", "NAME", "BINARY", "YOLO STRATEGY")
 	for _, h := range cat.List() {
 		fmt.Printf("%-10s %-20s %-10s %s\n", h.ID, h.Name, h.Binary, h.Yolo.Strategy)
+	}
+	return nil
+}
+
+func runPacks(addons *registry.AddonsCatalog) error {
+	fmt.Println("Role Packs:")
+	for _, p := range addons.ListPacks() {
+		fmt.Printf("  %-18s %-20s addons=[%s] skills=[%s]\n",
+			p.ID, p.Name, strings.Join(p.Addons, ","), strings.Join(p.Skills, ","))
+	}
+	fmt.Println("\nMCP Add-ons:")
+	for _, a := range addons.ListAddons() {
+		fmt.Printf("  %-18s %-22s %s\n", a.ID, a.Name, a.Description)
 	}
 	return nil
 }
@@ -200,6 +223,38 @@ func runInstall(args []string, inst *installer.Service) error {
 	return nil
 }
 
+func runSync(args []string, syncEng *syncer.Engine) error {
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "preview MCP and skill sync without writing")
+	to := fs.String("to", "claude,agy", "comma-separated target harness IDs")
+	packs := fs.String("pack", "", "comma-separated role pack IDs")
+	addons := fs.String("addon", "", "comma-separated MCP addon IDs")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	items, err := syncEng.Sync(syncer.Request{
+		HarnessIDs: splitCSV(*to),
+		PackIDs:    splitCSV(*packs),
+		AddonIDs:   splitCSV(*addons),
+		DryRun:     *dryRun,
+	})
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		state := "ok"
+		if it.DryRun {
+			state = "dry-run"
+		}
+		if it.Error != "" {
+			state = "error: " + it.Error
+		}
+		fmt.Printf("[%s:%s -> %s] (%s) %s\n", it.Kind, it.ID, it.HarnessID, state, it.Summary)
+	}
+	return nil
+}
+
 func runRollback(args []string, store *backup.Store) error {
 	if len(args) != 1 {
 		snaps, err := store.List()
@@ -223,6 +278,21 @@ func runRollback(args []string, store *backup.Store) error {
 	return nil
 }
 
+func splitCSV(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func joinOrNone(items []string) string {
 	if len(items) == 0 {
 		return "none"
@@ -234,11 +304,13 @@ func printUsage() {
 	fmt.Print(`Crewfitter: GUI-first outfitter for AI coding agent harnesses.
 
 Usage:
-  crewfitter [--bind 127.0.0.1] [--port 4242]   Start local Web GUI (default)
+  crewfitter [--bind 127.0.0.1] [--port 4242]   Start local Installer GUI (default)
   crewfitter list                               List Tier 1 harnesses
+  crewfitter packs                              List Role Packs and MCP add-ons
   crewfitter scan                               Scan machine and workspace for recommendations
   crewfitter doctor                             Verify installed harnesses and YOLO status
   crewfitter install [--dry-run] [--mode yolo|safe] <id...>
+  crewfitter sync [--dry-run] --to claude,agy [--pack frontend-pack] [--addon aws-mcp]
   crewfitter rollback [snapshot-id]             List or restore config backups
 `)
 }
