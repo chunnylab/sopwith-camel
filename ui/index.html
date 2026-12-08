@@ -20,10 +20,10 @@
           <span class="brand-name">Crewfitter</span>
         </div>
 
-        <div class="step-indicator" id="step-indicator" aria-live="polite">Step 1 of 6 · Welcome</div>
+        <div class="step-indicator" id="step-indicator" aria-live="polite">Step 1 of 7 · Welcome</div>
       </header>
       <div class="progress-track" aria-hidden="true">
-        <div class="progress-fill" id="progress-fill" style="width: 16.66%"></div>
+        <div class="progress-fill" id="progress-fill" style="width: 14.28%"></div>
       </div>
 
       <main class="window-body">
@@ -70,8 +70,18 @@
           </div>
         </section>
 
-        <!-- STEP 3: HOW SERIOUS ARE YOU ABOUT CODE QUALITY? -->
+        <!-- STEP 3: QUICK FOLLOW-UP QUESTIONS -->
         <section class="step-view hidden" id="step-3">
+          <div class="step-heading">
+            <h1>A few quick questions</h1>
+            <p>Check anything else you do so we include the right UX/UI skills and plugins for you.</p>
+          </div>
+
+          <div class="followup-list" id="followup-list"></div>
+        </section>
+
+        <!-- STEP 4: HOW SERIOUS ARE YOU ABOUT CODE QUALITY? -->
+        <section class="step-view hidden" id="step-4">
           <div class="step-heading">
             <h1>How serious are you about code quality?</h1>
             <p>Choose how structured you want your agents' engineering process to be. You can add or remove skills later.</p>
@@ -80,11 +90,11 @@
           <div class="rigor-grid" id="rigor-grid" role="radiogroup" aria-label="Engineering rigor level"></div>
         </section>
 
-        <!-- STEP 4: CHOOSE CREW -->
-        <section class="step-view hidden" id="step-4">
+        <!-- STEP 5: CHOOSE CREW -->
+        <section class="step-view hidden" id="step-5">
           <div class="step-heading">
             <h1>Choose your AI coding crew</h1>
-            <p id="step4-subtitle">Review the recommended agents below. Existing binaries stay intact and are only configured.</p>
+            <p id="step5-subtitle">Review the recommended agents below. Existing binaries stay intact and are only configured.</p>
           </div>
 
           <div class="tile-grid" id="tile-grid" role="group" aria-label="Available AI coding agents"></div>
@@ -103,8 +113,8 @@
           </div>
         </section>
 
-        <!-- STEP 5: PERMISSION MODE & ADD-ONS -->
-        <section class="step-view hidden" id="step-5">
+        <!-- STEP 6: PERMISSION MODE & ADD-ONS -->
+        <section class="step-view hidden" id="step-6">
           <div class="step-heading">
             <h1>Review permissions &amp; extras</h1>
             <p>Choose how your agents handle approvals and confirm the packs, MCP plugins, and skills to sync.</p>
@@ -171,11 +181,11 @@
           </div>
         </section>
 
-        <!-- STEP 6: INSTALL & COMPLETE -->
-        <section class="step-view hidden" id="step-6">
+        <!-- STEP 7: INSTALL & COMPLETE -->
+        <section class="step-view hidden" id="step-7">
           <div class="step-heading">
-            <h1 id="step6-title">Installing your crew...</h1>
-            <p id="step6-subtitle">Setting up binaries, permissions, MCP servers, and workflow skills.</p>
+            <h1 id="step7-title">Installing your crew...</h1>
+            <p id="step7-subtitle">Setting up binaries, permissions, MCP servers, and workflow skills.</p>
           </div>
 
           <div class="install-queue" id="install-queue"></div>

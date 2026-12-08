@@ -1,13 +1,16 @@
 // Update this URL when your Google Form is ready.
 const FEEDBACK_FORM_URL = "https://docs.google.com/forms/";
 
+const TOTAL_STEPS = 7;
+
 const STEP_LABELS = {
   1: "Welcome",
   2: "Your work",
-  3: "Code quality",
-  4: "Your crew",
-  5: "Mode & extras",
-  6: "Finish",
+  3: "Quick checks",
+  4: "Code quality",
+  5: "Your crew",
+  6: "Mode & extras",
+  7: "Finish",
 };
 
 const ROLES = [
@@ -41,6 +44,37 @@ const ROLES = [
   },
 ];
 
+const FOLLOWUP_QUESTIONS = [
+  {
+    id: "builds_web",
+    title: "Do you also build websites or UI?",
+    desc: "Adds UX/UI design craft skills and Playwright browser testing MCP.",
+    addons: ["playwright-mcp"],
+    skills: ["frontend-craft"],
+  },
+  {
+    id: "uses_cloud",
+    title: "Do you work with AWS or cloud infrastructure?",
+    desc: "Adds AWS Core MCP, AWS Docs, Terraform MCP, and cloud safety guardrails.",
+    addons: ["aws-mcp", "aws-docs", "terraform-mcp"],
+    skills: ["cloud-infra-safety"],
+  },
+  {
+    id: "uses_github",
+    title: "Do you work with GitHub pull requests and issues?",
+    desc: "Adds GitHub MCP so agents can inspect issues, PRs, and branches directly.",
+    addons: ["github-mcp"],
+    skills: [],
+  },
+  {
+    id: "wants_live_docs",
+    title: "Do you want up-to-date framework and library docs?",
+    desc: "Adds Context7 Live Docs MCP so agents read current docs instead of guessing.",
+    addons: ["context7-mcp"],
+    skills: [],
+  },
+];
+
 const RIGOR_LEVELS = [
   {
     id: "fast",
@@ -69,6 +103,13 @@ const state = {
   step: 1,
   data: null,
   roleId: "fullstack-pack",
+  followups: {
+    builds_web: true,
+    uses_cloud: false,
+    uses_github: true,
+    wants_live_docs: true,
+  },
+  followupsSeeded: false,
   rigorId: "balanced",
   profileApplied: false,
   selected: new Set(["claude", "agy"]),
@@ -90,10 +131,12 @@ const els = {
     4: document.getElementById("step-4"),
     5: document.getElementById("step-5"),
     6: document.getElementById("step-6"),
+    7: document.getElementById("step-7"),
   },
   roleGrid: document.getElementById("role-grid"),
+  followupList: document.getElementById("followup-list"),
   rigorGrid: document.getElementById("rigor-grid"),
-  step4Subtitle: document.getElementById("step4-subtitle"),
+  step5Subtitle: document.getElementById("step5-subtitle"),
   tileGrid: document.getElementById("tile-grid"),
   smartStrip: document.getElementById("smart-strip"),
   smartStripTitle: document.getElementById("smart-strip-title"),
@@ -105,8 +148,8 @@ const els = {
   consentText: document.getElementById("consent-text"),
   noticeRoot: document.getElementById("notice-root"),
   noticePath: document.getElementById("notice-path"),
-  step6Title: document.getElementById("step6-title"),
-  step6Subtitle: document.getElementById("step6-subtitle"),
+  step7Title: document.getElementById("step7-title"),
+  step7Subtitle: document.getElementById("step7-subtitle"),
   installQueue: document.getElementById("install-queue"),
   syncSummary: document.getElementById("sync-summary"),
   syncList: document.getElementById("sync-list"),
@@ -142,22 +185,45 @@ function logoPath(id) {
   return `/icons/${encodeURIComponent(id)}.svg`;
 }
 
+function seedFollowupsFromRoleAndScan() {
+  const recIDs = new Set(((state.data && state.data.scan && state.data.scan.recommendations) || []).map((r) => r.id));
+  state.followups.builds_web =
+    state.roleId === "frontend-pack" || state.roleId === "fullstack-pack" || recIDs.has("frontend-pack");
+  state.followups.uses_cloud =
+    state.roleId === "cloud-devops-pack" || recIDs.has("aws-mcp") || recIDs.has("terraform-mcp");
+  state.followups.uses_github = recIDs.has("github-mcp") || state.roleId === "backend-pack" || state.roleId === "fullstack-pack";
+  state.followups.wants_live_docs = true;
+  state.followupsSeeded = true;
+}
+
 function applyProfileSelection() {
   const role = ROLES.find((r) => r.id === state.roleId) || ROLES[0];
   const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId) || RIGOR_LEVELS[1];
 
   state.selected = new Set(role.harnesses);
   state.selectedPacks = new Set([role.id]);
+  state.selectedAddons = new Set();
   state.selectedSkills = new Set(rigor.skills);
+
+  FOLLOWUP_QUESTIONS.forEach((q) => {
+    if (state.followups[q.id]) {
+      q.addons.forEach((a) => state.selectedAddons.add(a));
+      q.skills.forEach((s) => state.selectedSkills.add(s));
+    }
+  });
+
   state.profileApplied = true;
 }
 
 function goToStep(step) {
   if (state.busy) return;
-  if (step === 4 && !state.profileApplied) {
+  if (step === 3 && !state.followupsSeeded) {
+    seedFollowupsFromRoleAndScan();
+  }
+  if (step === 5 && !state.profileApplied) {
     applyProfileSelection();
   }
-  if (step === 5 && state.selected.size === 0) return;
+  if (step === 6 && state.selected.size === 0) return;
   state.step = step;
   renderAll();
 }
@@ -193,12 +259,12 @@ async function fetchState() {
 }
 
 function renderAll() {
-  els.stepIndicator.textContent = `Step ${state.step} of 6 · ${STEP_LABELS[state.step]}`;
-  els.progressFill.style.width = `${(state.step / 6) * 100}%`;
+  els.stepIndicator.textContent = `Step ${state.step} of ${TOTAL_STEPS} · ${STEP_LABELS[state.step]}`;
+  els.progressFill.style.width = `${(state.step / TOTAL_STEPS) * 100}%`;
 
-  [1, 2, 3, 4, 5, 6].forEach((n) => {
+  for (let n = 1; n <= TOTAL_STEPS; n++) {
     els.stepViews[n].classList.toggle("hidden", n !== state.step);
-  });
+  }
 
   if (!state.data) {
     renderFooter();
@@ -206,9 +272,10 @@ function renderAll() {
   }
 
   renderStep2Role();
-  renderStep3Rigor();
-  renderStep4Crew();
-  renderStep5Mode();
+  renderStep3Followups();
+  renderStep4Rigor();
+  renderStep5Crew();
+  renderStep6Mode();
   renderFooter();
   renderDrawer();
 }
@@ -236,13 +303,40 @@ function renderStep2Role() {
   els.roleGrid.querySelectorAll("[data-role]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.roleId = btn.dataset.role;
+      state.followupsSeeded = false;
       state.profileApplied = false;
       renderAll();
     });
   });
 }
 
-function renderStep3Rigor() {
+function renderStep3Followups() {
+  els.followupList.innerHTML = FOLLOWUP_QUESTIONS.map((q) => {
+    const isYes = Boolean(state.followups[q.id]);
+    return `
+      <div class="followup-card ${isYes ? "is-yes" : ""}">
+        <div>
+          <div class="followup-title">${esc(q.title)}</div>
+          <p class="followup-desc">${esc(q.desc)}</p>
+        </div>
+        <div class="yn-group" role="group" aria-label="${esc(q.title)}">
+          <button type="button" class="yn-btn ${isYes ? "is-active" : ""}" data-q="${esc(q.id)}" data-val="yes">Yes</button>
+          <button type="button" class="yn-btn ${!isYes ? "is-active" : ""}" data-q="${esc(q.id)}" data-val="no">No</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  els.followupList.querySelectorAll(".yn-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.followups[btn.dataset.q] = btn.dataset.val === "yes";
+      state.profileApplied = false;
+      renderAll();
+    });
+  });
+}
+
+function renderStep4Rigor() {
   els.rigorGrid.innerHTML = RIGOR_LEVELS.map((lv) => {
     const picked = state.rigorId === lv.id;
     return `
@@ -265,13 +359,13 @@ function renderStep3Rigor() {
   });
 }
 
-function renderStep4Crew() {
+function renderStep5Crew() {
   const { harnesses, doctor, scan, packs, addons } = state.data;
   const statusMap = new Map(doctor.harnesses.map((h) => [h.id, h]));
   const role = ROLES.find((r) => r.id === state.roleId);
   const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId);
   if (role && rigor) {
-    els.step4Subtitle.textContent = `Recommended for ${role.name} · ${rigor.name}. Toggle any agent below to customize your crew.`;
+    els.step5Subtitle.textContent = `Recommended for ${role.name} · ${rigor.name}. Toggle any agent below to customize your crew.`;
   }
 
   els.tileGrid.innerHTML = harnesses
@@ -338,7 +432,7 @@ function renderStep4Crew() {
   }
 }
 
-function renderStep5Mode() {
+function renderStep6Mode() {
   const { harnesses, doctor, packs, addons, skills, scan } = state.data;
   const chosen = harnesses.filter((h) => state.selected.has(h.id));
   const recIDs = new Set((scan.recommendations || []).map((r) => r.id));
@@ -454,41 +548,53 @@ function renderFooter() {
   }
 
   if (state.step === 3) {
-    const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId);
-    els.footerCount.textContent = rigor ? rigor.name : "";
+    const yesCount = Object.values(state.followups).filter(Boolean).length;
+    els.footerCount.textContent = `${yesCount} enabled`;
     els.footerActions.innerHTML = `
       <button type="button" class="btn btn-secondary" id="act-back-3">Back</button>
       <button type="button" class="btn btn-primary" id="act-next-3">Next</button>
     `;
     document.getElementById("act-back-3").addEventListener("click", () => goToStep(2));
-    document.getElementById("act-next-3").addEventListener("click", () => {
-      applyProfileSelection();
-      goToStep(4);
-    });
+    document.getElementById("act-next-3").addEventListener("click", () => goToStep(4));
     return;
   }
 
   if (state.step === 4) {
-    els.footerCount.textContent = extras > 0 ? `${count} agents · ${extras} extras` : `${count} selected`;
+    const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId);
+    els.footerCount.textContent = rigor ? rigor.name : "";
     els.footerActions.innerHTML = `
       <button type="button" class="btn btn-secondary" id="act-back-4">Back</button>
-      <button type="button" class="btn btn-primary" id="act-next-4" ${count === 0 ? "disabled" : ""}>Next</button>
+      <button type="button" class="btn btn-primary" id="act-next-4">Next</button>
     `;
     document.getElementById("act-back-4").addEventListener("click", () => goToStep(3));
-    document.getElementById("act-next-4").addEventListener("click", () => goToStep(5));
+    document.getElementById("act-next-4").addEventListener("click", () => {
+      applyProfileSelection();
+      goToStep(5);
+    });
     return;
   }
 
   if (state.step === 5) {
+    els.footerCount.textContent = extras > 0 ? `${count} agents · ${extras} extras` : `${count} selected`;
+    els.footerActions.innerHTML = `
+      <button type="button" class="btn btn-secondary" id="act-back-5">Back</button>
+      <button type="button" class="btn btn-primary" id="act-next-5" ${count === 0 ? "disabled" : ""}>Next</button>
+    `;
+    document.getElementById("act-back-5").addEventListener("click", () => goToStep(4));
+    document.getElementById("act-next-5").addEventListener("click", () => goToStep(6));
+    return;
+  }
+
+  if (state.step === 6) {
     els.footerCount.textContent = `${count} agents · ${extras} synced extras`;
     const label = count === 1 ? "Install 1 Agent" : `Install ${count} Agents`;
     const installDisabled = count === 0 || !state.consentChecked;
     els.footerActions.innerHTML = `
-      <button type="button" class="btn btn-secondary" id="act-back-5">Back</button>
+      <button type="button" class="btn btn-secondary" id="act-back-6">Back</button>
       <button type="button" class="btn btn-secondary" id="act-preview" ${count === 0 ? "disabled" : ""}>Preview plan</button>
       <button type="button" class="btn btn-primary" id="act-install" ${installDisabled ? "disabled" : ""}>${esc(label)}</button>
     `;
-    document.getElementById("act-back-5").addEventListener("click", () => goToStep(4));
+    document.getElementById("act-back-6").addEventListener("click", () => goToStep(5));
     document.getElementById("act-preview").addEventListener("click", () => runInstall(true));
     document.getElementById("act-install").addEventListener("click", () => runInstall(false));
     return;
@@ -499,7 +605,7 @@ function renderFooter() {
     <button type="button" class="btn btn-secondary" id="act-more" ${state.busy ? "disabled" : ""}>Back to review</button>
     <button type="button" class="btn btn-primary" id="act-done" ${state.busy ? "disabled" : ""}>Finish</button>
   `;
-  document.getElementById("act-more").addEventListener("click", () => goToStep(5));
+  document.getElementById("act-more").addEventListener("click", () => goToStep(6));
   document.getElementById("act-done").addEventListener("click", () => goToStep(1));
 }
 
@@ -508,12 +614,12 @@ async function runInstall(dryRun) {
   if (ids.length === 0) return;
 
   state.busy = true;
-  state.step = 6;
+  state.step = 7;
   renderAll();
 
   const harnessByID = new Map(state.data.harnesses.map((h) => [h.id, h]));
-  els.step6Title.textContent = dryRun ? "Generating install preview..." : "Installing your crew...";
-  els.step6Subtitle.textContent = dryRun
+  els.step7Title.textContent = dryRun ? "Generating install preview..." : "Installing your crew...";
+  els.step7Subtitle.textContent = dryRun
     ? "Checking what will be installed and synced without changing any files."
     : "Downloading missing binaries, saving backups, and syncing your add-ons and skills.";
   els.nextSteps.classList.add("hidden");
@@ -556,28 +662,28 @@ async function runInstall(dryRun) {
     const payload = await res.json();
     if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
 
-    renderStep6Results(payload.results || [], payload.syncResults || [], dryRun, harnessByID);
+    renderStep7Results(payload.results || [], payload.syncResults || [], dryRun, harnessByID);
     await fetchState();
   } catch (err) {
-    els.step6Title.textContent = "Something went wrong";
-    els.step6Subtitle.textContent = err.message;
+    els.step7Title.textContent = "Something went wrong";
+    els.step7Subtitle.textContent = err.message;
   } finally {
     state.busy = false;
     renderFooter();
   }
 }
 
-function renderStep6Results(results, syncResults, dryRun, harnessByID) {
+function renderStep7Results(results, syncResults, dryRun, harnessByID) {
   const failedCount = results.filter((r) => r.status === "failed" || r.error).length;
   if (failedCount > 0) {
-    els.step6Title.textContent = "Finished with attention needed";
-    els.step6Subtitle.textContent = `${results.length - failedCount} of ${results.length} succeeded. Review the error below.`;
+    els.step7Title.textContent = "Finished with attention needed";
+    els.step7Subtitle.textContent = `${results.length - failedCount} of ${results.length} succeeded. Review the error below.`;
   } else if (dryRun) {
-    els.step6Title.textContent = "Preview ready (no files changed)";
-    els.step6Subtitle.textContent = "Everything looks good. Click Back to review, then Install when ready.";
+    els.step7Title.textContent = "Preview ready (no files changed)";
+    els.step7Subtitle.textContent = "Everything looks good. Click Back to review, then Install when ready.";
   } else {
-    els.step6Title.textContent = "Installation complete";
-    els.step6Subtitle.textContent = "Your agents, MCP plugins, and shared memory skills are ready to use.";
+    els.step7Title.textContent = "Installation complete";
+    els.step7Subtitle.textContent = "Your agents, MCP plugins, and shared memory skills are ready to use.";
   }
 
   els.installQueue.innerHTML = results
@@ -718,9 +824,8 @@ function renderDrawer() {
   });
 }
 
-// Mode radio & Search & Consent events
 document.querySelectorAll('input[name="mode"]').forEach((radio) => {
-  radio.addEventListener("change", () => renderStep5Mode());
+  radio.addEventListener("change", () => renderStep6Mode());
 });
 
 els.extrasSearch.addEventListener("input", (e) => {
