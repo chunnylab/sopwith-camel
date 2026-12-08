@@ -79,6 +79,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"harnesses": s.catalog.List(),
 		"packs":     s.addons.ListPacks(),
 		"addons":    s.addons.ListAddons(),
+		"skills":    s.addons.ListSkills(),
 		"doctor":    docReport,
 		"scan":      scanReport,
 		"backups":   snaps,
@@ -98,6 +99,7 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		ForceReinstall bool             `json:"forceReinstall,omitempty"`
 		Packs          []string         `json:"packs,omitempty"`
 		Addons         []string         `json:"addons,omitempty"`
+		Skills         []string         `json:"skills,omitempty"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(&req); err != nil {
@@ -117,11 +119,12 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var syncResults []syncer.SyncItem
-	if (len(req.Packs) > 0 || len(req.Addons) > 0) && s.syncer != nil {
+	if (len(req.Packs) > 0 || len(req.Addons) > 0 || len(req.Skills) > 0) && s.syncer != nil {
 		syncResults, err = s.syncer.Sync(syncer.Request{
 			HarnessIDs: req.Harnesses,
 			PackIDs:    req.Packs,
 			AddonIDs:   req.Addons,
+			SkillIDs:   req.Skills,
 			DryRun:     req.DryRun,
 		})
 		if err != nil {

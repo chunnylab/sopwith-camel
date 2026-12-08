@@ -89,6 +89,24 @@
       "name": "Verification Before Completion",
       "description": "Run real unit and runtime checks before declaring any task done.",
       "content": "---\nname: testing-discipline\ndescription: Verify every code change with fresh test and runtime output before claiming completion.\n---\n\n# Verification Before Completion\n\n1. Reproduce failures before patching.\n2. Run the full relevant test suite and inspect the actual output.\n3. Never claim success based only on compilation.\n"
+    },
+    {
+      "id": "brainstorming-workflow",
+      "name": "Brainstorm & Plan First",
+      "description": "Clarify goals, constraints, and architecture before writing implementation code.",
+      "content": "---\nname: brainstorming-workflow\ndescription: Clarify requirements, tradeoffs, and design boundaries before building any non-trivial feature or new project.\n---\n\n# Brainstorm & Plan First\n\n1. Confirm the user's real goal, constraints, and non-goals before scaffolding code.\n2. Write a concise design spec and step-by-step verifiable implementation plan.\n3. Prefer the simplest architecture that satisfies current requirements without speculative abstraction.\n"
+    },
+    {
+      "id": "superpowers-tdd",
+      "name": "Superpowers Engineering (TDD & Debugging)",
+      "description": "Test-first development, root-cause debugging, and strict pre-completion verification.",
+      "content": "---\nname: superpowers-tdd\ndescription: Follow disciplined engineering: write failing tests first, debug to root cause, and verify with fresh runtime evidence before claiming completion.\n---\n\n# Superpowers Engineering\n\n1. Write a failing test that defines the desired behavior before implementing the fix or feature.\n2. When a bug or test fails, reproduce it and trace to the first root cause rather than adding symptom patches.\n3. Never claim a task is complete without fresh test, lint, and runtime verification output.\n"
+    },
+    {
+      "id": "clean-writing-style",
+      "name": "Clean Writing Style (Chunny Style)",
+      "description": "Direct, concrete prose for replies, docs, UI copy, and commits without AI filler.",
+      "content": "---\nname: clean-writing-style\ndescription: Enforce direct, concrete, human-readable prose across replies, documentation, UI copy, comments, and commit messages.\n---\n\n# Clean Writing Style\n\n1. Lead with the result, decision, or action the reader needs. Cut ceremonial openings and filler.\n2. Prefer concrete nouns, active verbs, numbers, and constraints over vague claims.\n3. Never emit the U+2014 em dash in authored prose.\n4. Keep formatting proportional to the content.\n"
     }
   ],
   "packs": [

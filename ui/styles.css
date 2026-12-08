@@ -204,7 +204,172 @@ code {
   font-size: 0.93rem;
 }
 
-/* Step 1: Brand Tile Grid */
+/* Step 1: Human-first Role & Rigor Questionnaire */
+.q-block + .q-block {
+  margin-top: 22px;
+}
+
+.q-label {
+  font-size: 0.85rem;
+  font-weight: 660;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+
+.role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .role-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.role-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 15px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--border);
+  background: var(--window);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.role-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.role-card.is-selected {
+  border-color: var(--primary);
+  background: #fafaf8;
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.06);
+}
+
+.role-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-hover);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.role-card.is-selected .role-icon {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.role-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.role-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.role-name {
+  font-size: 0.93rem;
+  font-weight: 660;
+  color: var(--ink);
+}
+
+.match-tag {
+  font-size: 0.7rem;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.role-desc {
+  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.rigor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .rigor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rigor-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--border);
+  background: var(--window);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.rigor-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.rigor-card.is-selected {
+  border-color: var(--primary);
+  background: #fafaf8;
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.06);
+}
+
+.rigor-title {
+  font-size: 0.9rem;
+  font-weight: 670;
+  color: var(--ink);
+}
+
+.rigor-desc {
+  margin: 4px 0 10px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  flex: 1;
+}
+
+.rigor-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rigor-tag {
+  font-size: 0.7rem;
+  font-weight: 560;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-hover);
+  color: var(--ink-muted);
+}
+
+.rigor-card.is-selected .rigor-tag {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Step 2: Brand Tile Grid */
 .tile-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
