@@ -126,3 +126,52 @@ func TestSyncDryRunLeavesDiskUntouched(t *testing.T) {
 		t.Fatal("dry-run should not write ~/.claude.json")
 	}
 }
+
+func TestSyncMemoryMCPInjectsAbsoluteEnvAndInspectInstalledFindsIt(t *testing.T) {
+	home := t.TempDir()
+	ac, err := registry.LoadDefaultAddons()
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := NewEngine(home, ac, nil)
+
+	items, err := eng.Sync(Request{
+		HarnessIDs: []string{"claude", "agy", "codex"},
+		AddonIDs:   []string{"memory-mcp"},
+		SkillIDs:   []string{"frontend-craft"},
+		DryRun:     false,
+	})
+	if err != nil {
+		t.Fatalf("Sync() error = %v", err)
+	}
+	for _, it := range items {
+		if it.Error != "" {
+			t.Fatalf("item error: %+v", it)
+		}
+	}
+
+	wantPath := filepath.Join(home, ".agents", "memory.jsonl")
+	rawClaude, err := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawClaude), wantPath) {
+		t.Fatalf("expected absolute MEMORY_FILE_PATH %q in ~/.claude.json:\n%s", wantPath, rawClaude)
+	}
+
+	rawCodex, err := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawCodex), "[mcp_servers.memory-mcp.env]") || !strings.Contains(string(rawCodex), wantPath) {
+		t.Fatalf("expected [mcp_servers.memory-mcp.env] in codex config.toml:\n%s", rawCodex)
+	}
+
+	rep := eng.InspectInstalled([]string{"claude", "agy", "codex"})
+	if len(rep.Addons["memory-mcp"]) != 3 {
+		t.Fatalf("InspectInstalled memory-mcp = %v, want 3 harnesses", rep.Addons["memory-mcp"])
+	}
+	if len(rep.Skills["frontend-craft"]) != 3 {
+		t.Fatalf("InspectInstalled frontend-craft = %v, want 3 harnesses", rep.Skills["frontend-craft"])
+	}
+}

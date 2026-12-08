@@ -63,6 +63,18 @@
       "transport": "stdio",
       "command": "npx",
       "args": ["-y", "@upstash/context7-mcp"]
+    },
+    {
+      "id": "memory-mcp",
+      "name": "Shared Local Memory MCP",
+      "description": "Official @modelcontextprotocol/server-memory sharing one local knowledge graph across all agents on demand.",
+      "category": "memory",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "env": {
+        "MEMORY_FILE_PATH": "~/.agents/memory.jsonl"
+      }
     }
   ],
   "skills": [
@@ -107,12 +119,6 @@
       "name": "Clean Writing Style (Chunny Style)",
       "description": "Direct, concrete prose for replies, docs, UI copy, and commits without AI filler.",
       "content": "---\nname: clean-writing-style\ndescription: Enforce direct, concrete, human-readable prose across replies, documentation, UI copy, comments, and commit messages.\n---\n\n# Clean Writing Style\n\n1. Lead with the result, decision, or action the reader needs. Cut ceremonial openings and filler.\n2. Prefer concrete nouns, active verbs, numbers, and constraints over vague claims.\n3. Never emit the U+2014 em dash in authored prose.\n4. Keep formatting proportional to the content.\n"
-    },
-    {
-      "id": "cross-harness-memory",
-      "name": "Cross-Harness Memory & Handoff",
-      "description": "Share session context and decisions seamlessly across Claude, Antigravity, Codex, OpenCode, Cursor, and Copilot.",
-      "content": "---\nname: cross-harness-memory\ndescription: Maintain a shared, tool-agnostic handoff and decision memory in .crewfitter/memory/ so any coding agent can resume work started by another harness without reading private session logs.\n---\n\n# Cross-Harness Memory & Handoff\n\nUse `.crewfitter/memory/` in the active workspace as the shared handoff layer across all AI coding agents.\n\n## On session start or resume\n1. Check if `.crewfitter/memory/HANDOFF.md` exists in the current workspace.\n2. If it exists, read it (and `.crewfitter/memory/DECISIONS.md` if present) before asking the user to repeat context.\n3. Briefly confirm where the previous agent left off and continue from the recorded Next Step.\n\n## Before finishing or switching harnesses\n1. Create `.crewfitter/memory/` if it does not exist.\n2. Update `.crewfitter/memory/HANDOFF.md` with five concise sections: Goal, Completed, Key Files, Open Issues, and Next Step.\n3. Append durable architecture or product choices to `.crewfitter/memory/DECISIONS.md`.\n4. Append one short timestamped line (`YYYY-MM-DD HH:MM [agent-name] summary`) to `.crewfitter/memory/LOG.md`.\n\n## Rules\n- Never write secrets, tokens, passwords, or private credentials into `.crewfitter/memory/`.\n- Keep `HANDOFF.md` under 80 lines so any harness can load it cleanly without wasting context.\n"
     }
   ],
   "packs": [

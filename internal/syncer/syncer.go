@@ -183,6 +183,8 @@ func (e *Engine) mergeJSONMCP(harnessID, target, rootKey string, addon registry.
 		doc[rootKey] = servers
 	}
 
+	resolvedEnv := e.resolveEnv(addon.Env, dryRun)
+
 	var entry map[string]any
 	if openCodeFormat {
 		if addon.Transport == "http" {
@@ -191,11 +193,17 @@ func (e *Engine) mergeJSONMCP(harnessID, target, rootKey string, addon registry.
 			cmd := append([]string{addon.Command}, addon.Args...)
 			entry = map[string]any{"type": "local", "command": cmd}
 		}
+		if len(resolvedEnv) > 0 {
+			entry["environment"] = resolvedEnv
+		}
 	} else {
 		if addon.Transport == "http" {
 			entry = map[string]any{"url": addon.URL}
 		} else {
 			entry = map[string]any{"command": addon.Command, "args": addon.Args}
+		}
+		if len(resolvedEnv) > 0 {
+			entry["env"] = resolvedEnv
 		}
 	}
 	servers[addon.ID] = entry
@@ -263,6 +271,20 @@ func (e *Engine) upsertCodexTOMLMCP(target string, addon registry.Addon, dryRun 
 	}
 
 	newText := upsertTOMLSection(oldText, sectionHeader, blockLines)
+	resolvedEnv := e.resolveEnv(addon.Env, dryRun)
+	if len(resolvedEnv) > 0 {
+		envHeader := fmt.Sprintf("[mcp_servers.%s.env]", addon.ID)
+		envLines := []string{envHeader}
+		keys := make([]string, 0, len(resolvedEnv))
+		for k := range resolvedEnv {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			envLines = append(envLines, fmt.Sprintf("%s = %q", k, resolvedEnv[k]))
+		}
+		newText = upsertTOMLSection(newText, envHeader, envLines)
+	}
 	changed := oldText != newText
 	item.Changed = changed
 	item.Summary = fmt.Sprintf("Sync MCP %s -> %s", addon.ID, target)
@@ -360,6 +382,105 @@ func (e *Engine) linkSkill(harnessID string, skill registry.Skill, canonicalDir 
 		return item
 	}
 	return item
+}
+
+func (e *Engine) resolveEnv(env map[string]string, dryRun bool) map[string]string {
+	if len(env) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(env))
+	for k, v := range env {
+		if strings.HasPrefix(v, "~/") {
+			abs := filepath.Join(e.homeDir, v[2:])
+			out[k] = abs
+			if !dryRun {
+				_ = os.MkdirAll(filepath.Dir(abs), 0o755)
+			}
+		} else {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+type InstalledReport struct {
+	Addons map[string][]string `json:"addons"`
+	Skills map[string][]string `json:"skills"`
+}
+
+// InspectInstalled scans each Tier 1 harness's config and skills directory to report
+// which registered MCP add-ons and skills are already installed on this machine.
+func (e *Engine) InspectInstalled(harnessIDs []string) InstalledReport {
+	rep := InstalledReport{
+		Addons: make(map[string][]string),
+		Skills: make(map[string][]string),
+	}
+
+	for _, hid := range harnessIDs {
+		for _, id := range e.listInstalledMCPs(hid) {
+			rep.Addons[id] = append(rep.Addons[id], hid)
+		}
+		skillsDir := e.harnessSkillsDir(hid)
+		if skillsDir == "" {
+			continue
+		}
+		for _, sk := range e.addons.ListSkills() {
+			if _, err := os.Stat(filepath.Join(skillsDir, sk.ID, "SKILL.md")); err == nil {
+				rep.Skills[sk.ID] = append(rep.Skills[sk.ID], hid)
+			}
+		}
+	}
+	return rep
+}
+
+func (e *Engine) listInstalledMCPs(harnessID string) []string {
+	var path, rootKey string
+	switch harnessID {
+	case "claude":
+		path, rootKey = filepath.Join(e.homeDir, ".claude.json"), "mcpServers"
+	case "agy":
+		path, rootKey = filepath.Join(e.homeDir, ".gemini", "config", "mcp_config.json"), "mcpServers"
+	case "cursor":
+		path, rootKey = filepath.Join(e.homeDir, ".cursor", "mcp.json"), "mcpServers"
+	case "copilot":
+		path, rootKey = filepath.Join(e.homeDir, ".copilot", "mcp-config.json"), "mcpServers"
+	case "opencode":
+		path, rootKey = filepath.Join(e.homeDir, ".config", "opencode", "opencode.json"), "mcp"
+	case "codex":
+		raw, err := os.ReadFile(filepath.Join(e.homeDir, ".codex", "config.toml"))
+		if err != nil {
+			return nil
+		}
+		var found []string
+		for _, a := range e.addons.ListAddons() {
+			if strings.Contains(string(raw), fmt.Sprintf("[mcp_servers.%s]", a.ID)) {
+				found = append(found, a.ID)
+			}
+		}
+		return found
+	default:
+		return nil
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil
+	}
+	servers, ok := doc[rootKey].(map[string]any)
+	if !ok {
+		return nil
+	}
+	var found []string
+	for _, a := range e.addons.ListAddons() {
+		if _, exists := servers[a.ID]; exists {
+			found = append(found, a.ID)
+		}
+	}
+	return found
 }
 
 func (e *Engine) harnessSkillsDir(harnessID string) string {

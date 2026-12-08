@@ -445,6 +445,15 @@ code {
   color: var(--accent);
 }
 
+.installed-tag {
+  font-size: 0.7rem;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
 .role-desc {
   margin: 3px 0 0;
   font-size: 0.8rem;

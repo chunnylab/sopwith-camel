@@ -46,6 +46,13 @@ const ROLES = [
 
 const FOLLOWUP_QUESTIONS = [
   {
+    id: "shared_memory",
+    title: "Share local memory across your AI agents?",
+    desc: "Installs the official @modelcontextprotocol/server-memory MCP pointing all agents to ~/.agents/memory.jsonl (on-demand, zero token overhead on normal turns).",
+    addons: ["memory-mcp"],
+    skills: [],
+  },
+  {
     id: "builds_web",
     title: "Do you also build websites or UI?",
     desc: "Adds UX/UI design craft skills and Playwright browser testing MCP.",
@@ -79,23 +86,23 @@ const RIGOR_LEVELS = [
   {
     id: "fast",
     name: "Move Fast",
-    desc: "Keep it light. Install your agents and shared memory with minimal extra rules.",
-    skills: ["cross-harness-memory"],
-    tags: ["Lightweight", "Shared Memory"],
+    desc: "Keep it light. Install your agents and MCP tools with minimal workflow rules.",
+    skills: [],
+    tags: ["Lightweight"],
   },
   {
     id: "balanced",
     name: "Balanced Pro",
-    desc: "Solid code with verification checks, shared memory, and clean writing.",
-    skills: ["cross-harness-memory", "testing-discipline", "clean-writing-style"],
-    tags: ["Shared Memory", "Verification", "Chunny Style"],
+    desc: "Solid code with verification checks and clean, direct writing.",
+    skills: ["testing-discipline", "clean-writing-style"],
+    tags: ["Verification", "Chunny Style"],
   },
   {
     id: "strict",
     name: "Full Engineering Rigor",
-    desc: "Plan and brainstorm before coding, strict TDD, shared memory, and clean prose.",
-    skills: ["cross-harness-memory", "brainstorming-workflow", "superpowers-tdd", "clean-writing-style"],
-    tags: ["Shared Memory", "Brainstorm", "Superpowers TDD", "Chunny Style"],
+    desc: "Plan and brainstorm before coding, strict TDD, root-cause debugging, and clean prose.",
+    skills: ["brainstorming-workflow", "superpowers-tdd", "clean-writing-style"],
+    tags: ["Brainstorm", "Superpowers TDD", "Chunny Style"],
   },
 ];
 
@@ -104,6 +111,7 @@ const state = {
   data: null,
   roleId: "fullstack-pack",
   followups: {
+    shared_memory: true,
     builds_web: true,
     uses_cloud: false,
     uses_github: true,
@@ -114,8 +122,8 @@ const state = {
   profileApplied: false,
   selected: new Set(["claude", "agy"]),
   selectedPacks: new Set(),
-  selectedAddons: new Set(),
-  selectedSkills: new Set(["cross-harness-memory"]),
+  selectedAddons: new Set(["memory-mcp"]),
+  selectedSkills: new Set(),
   extrasQuery: "",
   consentChecked: false,
   busy: false,
@@ -187,6 +195,7 @@ function logoPath(id) {
 
 function seedFollowupsFromRoleAndScan() {
   const recIDs = new Set(((state.data && state.data.scan && state.data.scan.recommendations) || []).map((r) => r.id));
+  state.followups.shared_memory = true;
   state.followups.builds_web =
     state.roleId === "frontend-pack" || state.roleId === "fullstack-pack" || recIDs.has("frontend-pack");
   state.followups.uses_cloud =
@@ -466,6 +475,10 @@ function renderStep6Mode() {
 }
 
 function renderExtrasList(packs, addons, skills, recIDs) {
+  const installed = (state.data && state.data.installed) || {};
+  const installedAddons = installed.addons || {};
+  const installedSkills = installed.skills || {};
+
   const q = state.extrasQuery.trim().toLowerCase();
   const matchesQuery = (item) => {
     if (!q) return true;
@@ -495,10 +508,20 @@ function renderExtrasList(packs, addons, skills, recIDs) {
       ${g.items
         .map((item) => {
           const checked = g.pickedSet.has(item.id) ? "checked" : "";
-          const badge = recIDs.has(item.id)
+          const installedOn =
+            g.kind === "addon"
+              ? installedAddons[item.id] || []
+              : g.kind === "skill"
+              ? installedSkills[item.id] || []
+              : [];
+          const installedBadge =
+            installedOn.length > 0
+              ? `<span class="installed-tag">Installed (${esc(installedOn.join(", "))})</span>`
+              : "";
+          const matchBadge = recIDs.has(item.id)
             ? `<span class="match-tag">Matched</span>`
-            : item.id === "cross-harness-memory"
-            ? `<span class="match-tag">Shared memory</span>`
+            : item.id === "memory-mcp"
+            ? `<span class="match-tag">Official MCP</span>`
             : "";
           return `
             <label class="extra-row">
@@ -506,7 +529,8 @@ function renderExtrasList(packs, addons, skills, recIDs) {
               <div class="extra-body">
                 <div class="extra-top">
                   <span class="extra-name">${esc(item.name)}</span>
-                  ${badge}
+                  ${installedBadge}
+                  ${matchBadge}
                 </div>
                 <p class="extra-desc">${esc(item.description)}</p>
               </div>

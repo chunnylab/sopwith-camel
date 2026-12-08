@@ -75,11 +75,22 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		snaps = []backup.Snapshot{}
 	}
 
+	harnesses := s.catalog.List()
+	harnessIDs := make([]string, 0, len(harnesses))
+	for _, h := range harnesses {
+		harnessIDs = append(harnessIDs, h.ID)
+	}
+	var installed syncer.InstalledReport
+	if s.syncer != nil {
+		installed = s.syncer.InspectInstalled(harnessIDs)
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"harnesses": s.catalog.List(),
+		"harnesses": harnesses,
 		"packs":     s.addons.ListPacks(),
 		"addons":    s.addons.ListAddons(),
 		"skills":    s.addons.ListSkills(),
+		"installed": installed,
 		"doctor":    docReport,
 		"scan":      scanReport,
 		"backups":   snaps,
