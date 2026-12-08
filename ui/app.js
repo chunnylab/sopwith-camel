@@ -1,3 +1,15 @@
+// Update this URL when your Google Form is ready.
+const FEEDBACK_FORM_URL = "https://docs.google.com/forms/";
+
+const STEP_LABELS = {
+  1: "Welcome",
+  2: "Your work",
+  3: "Code quality",
+  4: "Your crew",
+  5: "Mode & extras",
+  6: "Finish",
+};
+
 const ROLES = [
   {
     id: "frontend-pack",
@@ -67,16 +79,19 @@ const state = {
 };
 
 const els = {
-  stepPills: Array.from(document.querySelectorAll(".step-pill")),
+  stepIndicator: document.getElementById("step-indicator"),
+  progressFill: document.getElementById("progress-fill"),
   stepViews: {
     1: document.getElementById("step-1"),
     2: document.getElementById("step-2"),
     3: document.getElementById("step-3"),
     4: document.getElementById("step-4"),
+    5: document.getElementById("step-5"),
+    6: document.getElementById("step-6"),
   },
   roleGrid: document.getElementById("role-grid"),
   rigorGrid: document.getElementById("rigor-grid"),
-  step2Subtitle: document.getElementById("step2-subtitle"),
+  step4Subtitle: document.getElementById("step4-subtitle"),
   tileGrid: document.getElementById("tile-grid"),
   smartStrip: document.getElementById("smart-strip"),
   smartStripTitle: document.getElementById("smart-strip-title"),
@@ -87,13 +102,15 @@ const els = {
   skillPills: document.getElementById("skill-pills"),
   noticeRoot: document.getElementById("notice-root"),
   noticePath: document.getElementById("notice-path"),
-  step4Title: document.getElementById("step4-title"),
-  step4Subtitle: document.getElementById("step4-subtitle"),
+  step6Title: document.getElementById("step6-title"),
+  step6Subtitle: document.getElementById("step6-subtitle"),
   installQueue: document.getElementById("install-queue"),
   syncSummary: document.getElementById("sync-summary"),
   syncList: document.getElementById("sync-list"),
   nextSteps: document.getElementById("next-steps"),
   launchList: document.getElementById("launch-list"),
+  feedbackCard: document.getElementById("feedback-card"),
+  feedbackLink: document.getElementById("feedback-link"),
   footerCount: document.getElementById("footer-count"),
   footerActions: document.getElementById("footer-actions"),
   btnDrawer: document.getElementById("btn-drawer"),
@@ -102,6 +119,8 @@ const els = {
   drawerMeta: document.getElementById("drawer-meta"),
   backupList: document.getElementById("backup-list"),
 };
+
+els.feedbackLink.href = FEEDBACK_FORM_URL;
 
 function esc(str) {
   return String(str ?? "")
@@ -132,10 +151,10 @@ function applyProfileSelection() {
 
 function goToStep(step) {
   if (state.busy) return;
-  if (step === 2 && !state.profileApplied) {
+  if (step === 4 && !state.profileApplied) {
     applyProfileSelection();
   }
-  if (step === 3 && state.selected.size === 0) return;
+  if (step === 5 && state.selected.size === 0) return;
   state.step = step;
   renderAll();
 }
@@ -158,7 +177,6 @@ async function fetchState() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.data = await res.json();
 
-    // Pre-select the role that best matches the user's machine scan on initial load.
     if (!state.profileApplied && state.data.scan && state.data.scan.recommendations) {
       const recPacks = state.data.scan.recommendations.filter((r) => r.kind === "pack");
       if (recPacks.length > 0 && ROLES.some((r) => r.id === recPacks[0].id)) {
@@ -172,25 +190,27 @@ async function fetchState() {
 }
 
 function renderAll() {
-  if (!state.data) return;
+  els.stepIndicator.textContent = `Step ${state.step} of 6 · ${STEP_LABELS[state.step]}`;
+  els.progressFill.style.width = `${(state.step / 6) * 100}%`;
 
-  els.stepPills.forEach((pill) => {
-    const n = Number(pill.dataset.step);
-    pill.classList.toggle("is-active", n === state.step);
-    pill.classList.toggle("is-done", n < state.step);
-  });
-  [1, 2, 3, 4].forEach((n) => {
+  [1, 2, 3, 4, 5, 6].forEach((n) => {
     els.stepViews[n].classList.toggle("hidden", n !== state.step);
   });
 
-  renderStep1();
-  renderStep2();
-  renderStep3();
+  if (!state.data) {
+    renderFooter();
+    return;
+  }
+
+  renderStep2Role();
+  renderStep3Rigor();
+  renderStep4Crew();
+  renderStep5Mode();
   renderFooter();
   renderDrawer();
 }
 
-function renderStep1() {
+function renderStep2Role() {
   const recIDs = new Set((state.data.scan.recommendations || []).map((r) => r.id));
 
   els.roleGrid.innerHTML = ROLES.map((r) => {
@@ -217,7 +237,9 @@ function renderStep1() {
       renderAll();
     });
   });
+}
 
+function renderStep3Rigor() {
   els.rigorGrid.innerHTML = RIGOR_LEVELS.map((lv) => {
     const picked = state.rigorId === lv.id;
     return `
@@ -240,13 +262,13 @@ function renderStep1() {
   });
 }
 
-function renderStep2() {
+function renderStep4Crew() {
   const { harnesses, doctor, scan, packs, addons } = state.data;
   const statusMap = new Map(doctor.harnesses.map((h) => [h.id, h]));
   const role = ROLES.find((r) => r.id === state.roleId);
   const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId);
   if (role && rigor) {
-    els.step2Subtitle.textContent = `Tailored for ${role.name} · ${rigor.name}. Toggle any agent below to customize your crew.`;
+    els.step4Subtitle.textContent = `Recommended for ${role.name} · ${rigor.name}. Toggle any agent below to customize your crew.`;
   }
 
   els.tileGrid.innerHTML = harnesses
@@ -313,7 +335,7 @@ function renderStep2() {
   }
 }
 
-function renderStep3() {
+function renderStep5Mode() {
   const { harnesses, doctor, packs, addons, skills, scan } = state.data;
   const chosen = harnesses.filter((h) => state.selected.has(h.id));
   const recIDs = new Set((scan.recommendations || []).map((r) => r.id));
@@ -374,22 +396,18 @@ function renderFooter() {
   const extras = state.selectedPacks.size + state.selectedAddons.size + state.selectedSkills.size;
 
   if (state.step === 1) {
-    const role = ROLES.find((r) => r.id === state.roleId);
-    const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId);
-    els.footerCount.textContent = role && rigor ? `${role.name} · ${rigor.name}` : "";
-    els.footerActions.innerHTML = `<button type="button" class="btn btn-primary" id="act-next-1">Continue</button>`;
-    document.getElementById("act-next-1").addEventListener("click", () => {
-      applyProfileSelection();
-      goToStep(2);
-    });
+    els.footerCount.textContent = "";
+    els.footerActions.innerHTML = `<button type="button" class="btn btn-primary" id="act-start">Get started</button>`;
+    document.getElementById("act-start").addEventListener("click", () => goToStep(2));
     return;
   }
 
   if (state.step === 2) {
-    els.footerCount.textContent = extras > 0 ? `${count} agents · ${extras} add-ons & skills` : `${count} selected`;
+    const role = ROLES.find((r) => r.id === state.roleId);
+    els.footerCount.textContent = role ? role.name : "";
     els.footerActions.innerHTML = `
       <button type="button" class="btn btn-secondary" id="act-back-2">Back</button>
-      <button type="button" class="btn btn-primary" id="act-next-2" ${count === 0 ? "disabled" : ""}>Continue</button>
+      <button type="button" class="btn btn-primary" id="act-next-2">Next</button>
     `;
     document.getElementById("act-back-2").addEventListener("click", () => goToStep(1));
     document.getElementById("act-next-2").addEventListener("click", () => goToStep(3));
@@ -397,25 +415,52 @@ function renderFooter() {
   }
 
   if (state.step === 3) {
+    const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId);
+    els.footerCount.textContent = rigor ? rigor.name : "";
+    els.footerActions.innerHTML = `
+      <button type="button" class="btn btn-secondary" id="act-back-3">Back</button>
+      <button type="button" class="btn btn-primary" id="act-next-3">Next</button>
+    `;
+    document.getElementById("act-back-3").addEventListener("click", () => goToStep(2));
+    document.getElementById("act-next-3").addEventListener("click", () => {
+      applyProfileSelection();
+      goToStep(4);
+    });
+    return;
+  }
+
+  if (state.step === 4) {
+    els.footerCount.textContent = extras > 0 ? `${count} agents · ${extras} add-ons & skills` : `${count} selected`;
+    els.footerActions.innerHTML = `
+      <button type="button" class="btn btn-secondary" id="act-back-4">Back</button>
+      <button type="button" class="btn btn-primary" id="act-next-4" ${count === 0 ? "disabled" : ""}>Next</button>
+    `;
+    document.getElementById("act-back-4").addEventListener("click", () => goToStep(3));
+    document.getElementById("act-next-4").addEventListener("click", () => goToStep(5));
+    return;
+  }
+
+  if (state.step === 5) {
     els.footerCount.textContent = `${count} agents · ${extras} synced extras`;
     const label = count === 1 ? "Install 1 Agent" : `Install ${count} Agents`;
     els.footerActions.innerHTML = `
-      <button type="button" class="btn btn-secondary" id="act-back-3">Back</button>
+      <button type="button" class="btn btn-secondary" id="act-back-5">Back</button>
       <button type="button" class="btn btn-secondary" id="act-preview">Preview plan</button>
       <button type="button" class="btn btn-primary" id="act-install" ${count === 0 ? "disabled" : ""}>${esc(label)}</button>
     `;
-    document.getElementById("act-back-3").addEventListener("click", () => goToStep(2));
+    document.getElementById("act-back-5").addEventListener("click", () => goToStep(4));
     document.getElementById("act-preview").addEventListener("click", () => runInstall(true));
     document.getElementById("act-install").addEventListener("click", () => runInstall(false));
     return;
   }
 
+  // Step 6: Finish
   els.footerCount.textContent = "";
   els.footerActions.innerHTML = `
-    <button type="button" class="btn btn-secondary" id="act-more" ${state.busy ? "disabled" : ""}>Start over</button>
-    <button type="button" class="btn btn-primary" id="act-done" ${state.busy ? "disabled" : ""}>Done</button>
+    <button type="button" class="btn btn-secondary" id="act-more" ${state.busy ? "disabled" : ""}>Back to review</button>
+    <button type="button" class="btn btn-primary" id="act-done" ${state.busy ? "disabled" : ""}>Finish</button>
   `;
-  document.getElementById("act-more").addEventListener("click", () => goToStep(1));
+  document.getElementById("act-more").addEventListener("click", () => goToStep(5));
   document.getElementById("act-done").addEventListener("click", () => goToStep(1));
 }
 
@@ -424,16 +469,17 @@ async function runInstall(dryRun) {
   if (ids.length === 0) return;
 
   state.busy = true;
-  state.step = 4;
+  state.step = 6;
   renderAll();
 
   const harnessByID = new Map(state.data.harnesses.map((h) => [h.id, h]));
-  els.step4Title.textContent = dryRun ? "Generating install preview..." : "Installing your crew...";
-  els.step4Subtitle.textContent = dryRun
+  els.step6Title.textContent = dryRun ? "Generating install preview..." : "Installing your crew...";
+  els.step6Subtitle.textContent = dryRun
     ? "Checking what will be installed and synced without changing any files."
     : "Downloading missing binaries, saving backups, and syncing your add-ons and skills.";
   els.nextSteps.classList.add("hidden");
   els.syncSummary.classList.add("hidden");
+  els.feedbackCard.classList.add("hidden");
 
   els.installQueue.innerHTML = ids
     .map((id) => {
@@ -471,28 +517,28 @@ async function runInstall(dryRun) {
     const payload = await res.json();
     if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
 
-    renderStep4Results(payload.results || [], payload.syncResults || [], dryRun, harnessByID);
+    renderStep6Results(payload.results || [], payload.syncResults || [], dryRun, harnessByID);
     await fetchState();
   } catch (err) {
-    els.step4Title.textContent = "Something went wrong";
-    els.step4Subtitle.textContent = err.message;
+    els.step6Title.textContent = "Something went wrong";
+    els.step6Subtitle.textContent = err.message;
   } finally {
     state.busy = false;
     renderFooter();
   }
 }
 
-function renderStep4Results(results, syncResults, dryRun, harnessByID) {
+function renderStep6Results(results, syncResults, dryRun, harnessByID) {
   const failedCount = results.filter((r) => r.status === "failed" || r.error).length;
   if (failedCount > 0) {
-    els.step4Title.textContent = "Finished with attention needed";
-    els.step4Subtitle.textContent = `${results.length - failedCount} of ${results.length} succeeded. Review the error below.`;
+    els.step6Title.textContent = "Finished with attention needed";
+    els.step6Subtitle.textContent = `${results.length - failedCount} of ${results.length} succeeded. Review the error below.`;
   } else if (dryRun) {
-    els.step4Title.textContent = "Preview ready (no files changed)";
-    els.step4Subtitle.textContent = "Everything looks good. Go back to Mode and click Install when ready.";
+    els.step6Title.textContent = "Preview ready (no files changed)";
+    els.step6Subtitle.textContent = "Everything looks good. Click Back to review, then Install when ready.";
   } else {
-    els.step4Title.textContent = "Your crew is ready";
-    els.step4Subtitle.textContent = "All selected agents, MCP servers, and workflow skills are configured.";
+    els.step6Title.textContent = "Installation complete";
+    els.step6Subtitle.textContent = "Your agents, MCP plugins, and workflow skills are ready to use.";
   }
 
   els.installQueue.innerHTML = results
@@ -579,6 +625,9 @@ function renderStep4Results(results, syncResults, dryRun, harnessByID) {
   } else {
     els.nextSteps.classList.add("hidden");
   }
+
+  // Always show the feedback card once finished (both dry-run and real install).
+  els.feedbackCard.classList.remove("hidden");
 }
 
 function renderDrawer() {
@@ -630,15 +679,6 @@ function renderDrawer() {
     });
   });
 }
-
-els.stepPills.forEach((pill) => {
-  pill.addEventListener("click", () => {
-    const target = Number(pill.dataset.step);
-    if (target <= state.step || target === 2 || (target === 3 && state.selected.size > 0)) {
-      goToStep(target);
-    }
-  });
-});
 
 els.btnDrawer.addEventListener("click", () => els.drawerBackdrop.classList.remove("hidden"));
 els.btnCloseDrawer.addEventListener("click", () => els.drawerBackdrop.classList.add("hidden"));

@@ -20,58 +20,89 @@
           <span class="brand-name">Crewfitter</span>
         </div>
 
-        <nav class="stepper" aria-label="Install steps">
-          <button type="button" class="step-pill is-active" data-step="1">
-            <span class="step-num">1</span>
-            <span>About you</span>
-          </button>
-          <span class="step-sep" aria-hidden="true"></span>
-          <button type="button" class="step-pill" data-step="2">
-            <span class="step-num">2</span>
-            <span>Crew</span>
-          </button>
-          <span class="step-sep" aria-hidden="true"></span>
-          <button type="button" class="step-pill" data-step="3">
-            <span class="step-num">3</span>
-            <span>Mode</span>
-          </button>
-          <span class="step-sep" aria-hidden="true"></span>
-          <button type="button" class="step-pill" data-step="4">
-            <span class="step-num">4</span>
-            <span>Install</span>
-          </button>
-        </nav>
+        <div class="step-indicator" id="step-indicator" aria-live="polite">Step 1 of 6 · Welcome</div>
       </header>
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-fill" id="progress-fill" style="width: 16.66%"></div>
+      </div>
 
       <main class="window-body">
-        <!-- STEP 1: ABOUT YOU (HUMAN-FIRST QUESTIONNAIRE) -->
+        <!-- STEP 1: WELCOME -->
         <section class="step-view" id="step-1">
-          <div class="step-heading">
-            <h1>Tell us how you work</h1>
-            <p>We will recommend the right agents, MCP plugins, and workflow skills for your setup. You can tweak everything next.</p>
+          <div class="welcome-hero">
+            <div class="welcome-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+              </svg>
+            </div>
+            <h1>Welcome to Crewfitter</h1>
+            <p class="welcome-lead">
+              Your outfitter for AI coding agents, MCP plugins, and engineering workflow skills. Everything is configured cleanly for your machine with automatic config backups.
+            </p>
           </div>
 
-          <div class="q-block">
-            <div class="q-label">What do you mostly build?</div>
-            <div class="role-grid" id="role-grid" role="radiogroup" aria-label="Primary work role"></div>
+          <div class="callout-pause" role="note">
+            <div class="callout-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4M12 16h.01" />
+              </svg>
+            </div>
+            <div>
+              <strong>Please do not rush through Next.</strong>
+              <p>
+                Unlike traditional installers where you can click Next repeatedly without reading, each step here sets how your AI agents behave, what permissions they hold, and which tools they connect to. Take a few seconds to review each screen.
+              </p>
+            </div>
           </div>
 
-          <div class="q-block">
-            <div class="q-label">How serious are you about code quality?</div>
-            <div class="rigor-grid" id="rigor-grid" role="radiogroup" aria-label="Engineering rigor level"></div>
+          <div class="welcome-checklist">
+            <div class="welcome-item">
+              <span class="welcome-num">1</span>
+              <span>Tell us your primary work and how strict you want your coding workflow to be.</span>
+            </div>
+            <div class="welcome-item">
+              <span class="welcome-num">2</span>
+              <span>Review the recommended AI agents, MCP plugins, and permission mode.</span>
+            </div>
+            <div class="welcome-item">
+              <span class="welcome-num">3</span>
+              <span>Install in one click with automatic snapshot backups you can restore anytime.</span>
+            </div>
           </div>
         </section>
 
-        <!-- STEP 2: CHOOSE CREW -->
+        <!-- STEP 2: WHAT DO YOU MOSTLY BUILD? -->
         <section class="step-view hidden" id="step-2">
           <div class="step-heading">
-            <h1>Your recommended crew</h1>
-            <p id="step2-subtitle">Pick the coding agents to install on this machine. We handle downloads and setup automatically.</p>
+            <h1>What do you mostly build?</h1>
+            <p>Pick the area closest to your daily work. We will recommend matching MCP plugins and starter skills.</p>
           </div>
 
-          <div class="tile-grid" id="tile-grid" role="group" aria-label="Available AI coding agents">
+          <div class="role-grid" id="role-grid" role="radiogroup" aria-label="Primary work role">
             <div class="loading-box">Checking your machine...</div>
           </div>
+        </section>
+
+        <!-- STEP 3: HOW SERIOUS ARE YOU ABOUT CODE QUALITY? -->
+        <section class="step-view hidden" id="step-3">
+          <div class="step-heading">
+            <h1>How serious are you about code quality?</h1>
+            <p>Choose how structured you want your agents' engineering process to be. You can add or remove skills later.</p>
+          </div>
+
+          <div class="rigor-grid" id="rigor-grid" role="radiogroup" aria-label="Engineering rigor level"></div>
+        </section>
+
+        <!-- STEP 4: CHOOSE CREW -->
+        <section class="step-view hidden" id="step-4">
+          <div class="step-heading">
+            <h1>Choose your AI coding crew</h1>
+            <p id="step4-subtitle">Review the recommended agents below. Existing binaries stay intact and are only configured.</p>
+          </div>
+
+          <div class="tile-grid" id="tile-grid" role="group" aria-label="Available AI coding agents"></div>
 
           <div class="smart-strip hidden" id="smart-strip">
             <div class="smart-strip-icon" aria-hidden="true">
@@ -87,11 +118,11 @@
           </div>
         </section>
 
-        <!-- STEP 3: PERMISSION MODE & ADD-ONS -->
-        <section class="step-view hidden" id="step-3">
+        <!-- STEP 5: PERMISSION MODE & ADD-ONS -->
+        <section class="step-view hidden" id="step-5">
           <div class="step-heading">
-            <h1>How should your agents work?</h1>
-            <p>Choose your default permission style and review the packs and skills we will sync. Backups are saved automatically.</p>
+            <h1>Review permissions &amp; extras</h1>
+            <p>Choose how your agents handle approvals and confirm the packs, MCP plugins, and skills to sync.</p>
           </div>
 
           <div class="mode-grid" role="radiogroup" aria-label="Permission mode">
@@ -128,7 +159,7 @@
           <div class="addons-section">
             <div class="addons-header">
               <h2>Included packs, MCP plugins &amp; workflow skills</h2>
-              <p>Pre-filled from your profile. Click any item to add or remove it.</p>
+              <p>Pre-filled from your answers. Click any item to add or remove it before installing.</p>
             </div>
             <div class="pack-pills" id="pack-pills"></div>
             <div class="addon-pills" id="addon-pills"></div>
@@ -143,11 +174,11 @@
           </div>
         </section>
 
-        <!-- STEP 4: INSTALL & READY -->
-        <section class="step-view hidden" id="step-4">
+        <!-- STEP 6: INSTALL & COMPLETE -->
+        <section class="step-view hidden" id="step-6">
           <div class="step-heading">
-            <h1 id="step4-title">Installing your crew...</h1>
-            <p id="step4-subtitle">Setting up binaries, permissions, MCP servers, and workflow skills.</p>
+            <h1 id="step6-title">Installing your crew...</h1>
+            <p id="step6-subtitle">Setting up binaries, permissions, MCP servers, and workflow skills.</p>
           </div>
 
           <div class="install-queue" id="install-queue"></div>
@@ -159,8 +190,18 @@
 
           <div class="next-steps hidden" id="next-steps">
             <h2>Ready to launch</h2>
-            <p>Open any terminal and run your agent directly:</p>
+            <p>Open any terminal and start your agent directly:</p>
             <div class="launch-list" id="launch-list"></div>
+          </div>
+
+          <div class="feedback-card hidden" id="feedback-card">
+            <div>
+              <strong>Installation finished. How did it go?</strong>
+              <p>Share quick feedback or request a new harness or plugin on our short Google Form.</p>
+            </div>
+            <a class="btn btn-secondary btn-sm" id="feedback-link" href="https://docs.google.com/forms/" target="_blank" rel="noopener noreferrer">
+              Send feedback
+            </a>
           </div>
         </section>
       </main>
