@@ -3,114 +3,163 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Crewfitter</title>
+  <title>Crewfitter Installer</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 7h16M4 12h10M4 17h7" />
-          <circle cx="18" cy="15" r="3" />
-        </svg>
-        <div>
-          <h1>Crewfitter</h1>
-          <p class="subtitle">One-click AI agent outfitter for your machine and workspace</p>
+  <div class="stage">
+    <div class="installer-window" role="application" aria-label="Crewfitter Installer">
+      <header class="window-header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+            </svg>
+          </div>
+          <span class="brand-name">Crewfitter</span>
+        </div>
+
+        <nav class="stepper" aria-label="Install steps">
+          <button type="button" class="step-pill is-active" data-step="1">
+            <span class="step-num">1</span>
+            <span>Choose</span>
+          </button>
+          <span class="step-sep" aria-hidden="true"></span>
+          <button type="button" class="step-pill" data-step="2">
+            <span class="step-num">2</span>
+            <span>Mode</span>
+          </button>
+          <span class="step-sep" aria-hidden="true"></span>
+          <button type="button" class="step-pill" data-step="3">
+            <span class="step-num">3</span>
+            <span>Install</span>
+          </button>
+        </nav>
+      </header>
+
+      <main class="window-body">
+        <!-- STEP 1: CHOOSE AGENTS -->
+        <section class="step-view" id="step-1">
+          <div class="step-heading">
+            <h1>Pick your AI coding crew</h1>
+            <p>Select the agents you want on this machine. Crewfitter installs them and handles all setup automatically.</p>
+          </div>
+
+          <div class="tile-grid" id="tile-grid" role="group" aria-label="Available AI coding agents">
+            <div class="loading-box">Checking your machine...</div>
+          </div>
+
+          <div class="smart-strip hidden" id="smart-strip">
+            <div class="smart-strip-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.3-4.3" />
+              </svg>
+            </div>
+            <div class="smart-strip-body">
+              <div class="smart-strip-title" id="smart-strip-title"></div>
+              <div class="smart-chips" id="smart-chips"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 2: PERMISSION MODE -->
+        <section class="step-view hidden" id="step-2">
+          <div class="step-heading">
+            <h1>How should your agents work?</h1>
+            <p>Choose your default permission style. Crewfitter backs up existing configs first so you can switch or undo anytime.</p>
+          </div>
+
+          <div class="mode-grid" role="radiogroup" aria-label="Permission mode">
+            <label class="mode-card">
+              <input type="radio" name="mode" value="yolo" checked />
+              <div class="mode-card-top">
+                <div class="mode-icon mode-icon-yolo" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
+                  </svg>
+                </div>
+                <span class="rec-badge">Recommended</span>
+              </div>
+              <div class="mode-title">Autopilot (YOLO)</div>
+              <p class="mode-desc">Agents edit files and run commands right away without stopping to ask for every step.</p>
+            </label>
+
+            <label class="mode-card">
+              <input type="radio" name="mode" value="safe" />
+              <div class="mode-card-top">
+                <div class="mode-icon mode-icon-safe" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                </div>
+              </div>
+              <div class="mode-title">Ask First (Safe)</div>
+              <p class="mode-desc">Agents pause and ask your permission before running terminal commands or editing files.</p>
+            </label>
+          </div>
+
+          <div class="selected-summary" id="selected-summary"></div>
+
+          <div class="notice notice-warn hidden" id="notice-root" role="alert">
+            <strong>Running as root.</strong> Claude Code refuses Autopilot mode under root or sudo. Run Crewfitter as your regular user account.
+          </div>
+          <div class="notice notice-info hidden" id="notice-path" role="status">
+            <strong>One quick PATH note:</strong> Add <code>export PATH="$HOME/.crewfitter/bin:$PATH"</code> to your shell profile so wrapper shims activate automatically.
+          </div>
+        </section>
+
+        <!-- STEP 3: INSTALL & READY -->
+        <section class="step-view hidden" id="step-3">
+          <div class="step-heading">
+            <h1 id="step3-title">Installing your crew...</h1>
+            <p id="step3-subtitle">Setting up binaries and applying your chosen permission mode.</p>
+          </div>
+
+          <div class="install-queue" id="install-queue"></div>
+
+          <div class="next-steps hidden" id="next-steps">
+            <h2>Ready to launch</h2>
+            <p>Open any terminal and run your agent directly:</p>
+            <div class="launch-list" id="launch-list"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="window-footer">
+        <div class="footer-left">
+          <button type="button" class="link-btn" id="btn-drawer">Backups &amp; health</button>
+          <span class="footer-count" id="footer-count"></span>
+        </div>
+        <div class="footer-actions" id="footer-actions"></div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Optional Drawer for Backups & Doctor (keeps main installer clean) -->
+  <div class="drawer-backdrop hidden" id="drawer-backdrop">
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div class="drawer-header">
+        <h2 id="drawer-title">Backups &amp; Machine Health</h2>
+        <button type="button" class="icon-close" id="btn-close-drawer" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="drawer-content">
+        <div class="drawer-section">
+          <h3>Machine</h3>
+          <div class="drawer-meta" id="drawer-meta"></div>
+        </div>
+        <div class="drawer-section">
+          <h3>Config Snapshots</h3>
+          <p class="drawer-hint">Crewfitter saves a backup before changing any config file. Click Restore to undo.</p>
+          <div class="backup-list" id="backup-list"></div>
         </div>
       </div>
-      <div class="topbar-meta" id="env-badges"></div>
-    </header>
-
-    <div id="root-banner" class="banner banner-warn hidden" role="alert">
-      <strong>Running as root.</strong>
-      <span>Claude Code refuses bypassPermissions mode under root or sudo. Run Crewfitter as a normal user when configuring Claude Code.</span>
-    </div>
-
-    <div id="path-banner" class="banner banner-info hidden" role="status">
-      <strong>~/.crewfitter/bin is not in PATH.</strong>
-      <span>Wrapper shims for CLI-flag harnesses (Antigravity, Cursor, Copilot) require adding <code>export PATH="$HOME/.crewfitter/bin:$PATH"</code> to your shell profile.</span>
-    </div>
-
-    <main class="workspace">
-      <section class="panel main-panel" aria-labelledby="harnesses-heading">
-        <div class="panel-header">
-          <div>
-            <h2 id="harnesses-heading">Tier 1 Harnesses</h2>
-            <p class="panel-desc">Select the agents to install or configure. Existing binaries are preserved and only reconfigured.</p>
-          </div>
-          <div class="toolbar">
-            <button type="button" class="btn btn-ghost" id="btn-select-all">Select all</button>
-            <button type="button" class="btn btn-ghost" id="btn-refresh">Refresh status</button>
-          </div>
-        </div>
-
-        <div class="harness-list" id="harness-list" role="list">
-          <div class="empty-state">Loading machine status...</div>
-        </div>
-
-        <div class="action-bar">
-          <div class="mode-group" role="radiogroup" aria-label="Permission mode">
-            <label class="mode-option">
-              <input type="radio" name="mode" value="yolo" checked />
-              <span>
-                <strong>YOLO mode (default)</strong>
-                <small>Auto-approve tool calls without prompts</small>
-              </span>
-            </label>
-            <label class="mode-option">
-              <input type="radio" name="mode" value="safe" />
-              <span>
-                <strong>Safe mode</strong>
-                <small>Keep interactive approval prompts</small>
-              </span>
-            </label>
-          </div>
-
-          <div class="action-buttons">
-            <button type="button" class="btn btn-secondary" id="btn-dry-run">Preview plan</button>
-            <button type="button" class="btn btn-primary" id="btn-install">Install selected</button>
-          </div>
-        </div>
-
-        <section class="output-section hidden" id="output-section" aria-live="polite">
-          <div class="output-header">
-            <h3 id="output-title">Execution summary</h3>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-output">Clear</button>
-          </div>
-          <div class="result-list" id="result-list"></div>
-        </section>
-      </section>
-
-      <aside class="sidebar">
-        <section class="panel" aria-labelledby="scan-heading">
-          <div class="panel-header">
-            <div>
-              <h2 id="scan-heading">Environment Scan</h2>
-              <p class="panel-desc" id="scan-workspace">Detecting local CLIs and workspace dependencies</p>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-rescan">Re-scan</button>
-          </div>
-          <div class="signal-chips" id="scan-signals"></div>
-          <h3 class="sub-heading">Recommended add-ons &amp; packs</h3>
-          <div class="rec-list" id="rec-list">
-            <div class="empty-state">Scanning workspace...</div>
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="backups-heading">
-          <div class="panel-header">
-            <div>
-              <h2 id="backups-heading">Config Snapshots</h2>
-              <p class="panel-desc">Automatic backups saved before any file change.</p>
-            </div>
-          </div>
-          <div class="backup-list" id="backup-list">
-            <div class="empty-state">No snapshots yet.</div>
-          </div>
-        </section>
-      </aside>
-    </main>
+    </aside>
   </div>
 
   <script src="/app.js"></script>
