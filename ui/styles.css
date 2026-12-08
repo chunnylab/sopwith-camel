@@ -721,68 +721,167 @@ code {
   border-color: var(--accent);
 }
 
-/* Step 2: Role packs & MCP add-ons */
+/* Step 5: Vertical categorized extras + search + consent */
 .addons-section {
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
 }
 
-.addons-header h2 {
+.addons-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.addons-top h2 {
   margin: 0;
   font-size: 0.94rem;
   font-weight: 660;
 }
 
-.opt-label {
-  font-weight: 450;
-  color: var(--ink-soft);
-}
-
-.addons-header p {
-  margin: 2px 0 11px;
-  font-size: 0.81rem;
+.addons-top p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
   color: var(--ink-muted);
 }
 
-.pack-pills, .addon-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+.search-wrap {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
 }
 
-.addon-pills {
-  margin-top: 8px;
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  color: var(--ink-soft);
+  pointer-events: none;
 }
 
-.toggle-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
+.search-input {
+  width: 100%;
+  padding: 7px 10px 7px 32px;
   border-radius: 9px;
   border: 1px solid var(--border-strong);
-  background: #ffffff;
-  color: var(--ink);
-  font-size: 0.8rem;
-  font-weight: 560;
-  cursor: pointer;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.toggle-chip:hover {
   background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-family: inherit;
 }
 
-.toggle-chip.is-picked {
-  background: var(--primary);
+.search-input:focus {
+  outline: none;
   border-color: var(--primary);
-  color: #ffffff;
+  background: #ffffff;
 }
 
-.toggle-chip-sub {
-  font-size: 0.72rem;
-  opacity: 0.72;
+.extras-scroll {
+  max-height: 250px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 6px;
+}
+
+.extra-group + .extra-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.extra-group-title {
+  padding: 4px 10px 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+.extra-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 110ms ease;
+}
+
+.extra-row:hover {
+  background: #ffffff;
+}
+
+.extra-row input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.extra-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.extra-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.extra-name {
+  font-size: 0.85rem;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.extra-desc {
+  margin: 2px 0 0;
+  font-size: 0.77rem;
+  color: var(--ink-muted);
+}
+
+.extra-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.consent-box {
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  font-size: 0.82rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.consent-box input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .sync-summary {

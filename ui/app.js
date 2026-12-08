@@ -45,23 +45,23 @@ const RIGOR_LEVELS = [
   {
     id: "fast",
     name: "Move Fast",
-    desc: "Keep it light. Install my agents and tools with minimal workflow rules.",
-    skills: [],
-    tags: ["Lightweight"],
+    desc: "Keep it light. Install your agents and shared memory with minimal extra rules.",
+    skills: ["cross-harness-memory"],
+    tags: ["Lightweight", "Shared Memory"],
   },
   {
     id: "balanced",
     name: "Balanced Pro",
-    desc: "Solid code with verification checks and clean, direct writing.",
-    skills: ["testing-discipline", "clean-writing-style"],
-    tags: ["Verification", "Chunny Style"],
+    desc: "Solid code with verification checks, shared memory, and clean writing.",
+    skills: ["cross-harness-memory", "testing-discipline", "clean-writing-style"],
+    tags: ["Shared Memory", "Verification", "Chunny Style"],
   },
   {
     id: "strict",
     name: "Full Engineering Rigor",
-    desc: "Plan and brainstorm before coding, strict TDD, root-cause debugging, and clean prose.",
-    skills: ["brainstorming-workflow", "superpowers-tdd", "clean-writing-style"],
-    tags: ["Brainstorm", "Superpowers TDD", "Chunny Style"],
+    desc: "Plan and brainstorm before coding, strict TDD, shared memory, and clean prose.",
+    skills: ["cross-harness-memory", "brainstorming-workflow", "superpowers-tdd", "clean-writing-style"],
+    tags: ["Shared Memory", "Brainstorm", "Superpowers TDD", "Chunny Style"],
   },
 ];
 
@@ -74,7 +74,9 @@ const state = {
   selected: new Set(["claude", "agy"]),
   selectedPacks: new Set(),
   selectedAddons: new Set(),
-  selectedSkills: new Set(),
+  selectedSkills: new Set(["cross-harness-memory"]),
+  extrasQuery: "",
+  consentChecked: false,
   busy: false,
 };
 
@@ -97,9 +99,10 @@ const els = {
   smartStripTitle: document.getElementById("smart-strip-title"),
   smartChips: document.getElementById("smart-chips"),
   selectedSummary: document.getElementById("selected-summary"),
-  packPills: document.getElementById("pack-pills"),
-  addonPills: document.getElementById("addon-pills"),
-  skillPills: document.getElementById("skill-pills"),
+  extrasSearch: document.getElementById("extras-search"),
+  extrasList: document.getElementById("extras-list"),
+  consentCheck: document.getElementById("consent-check"),
+  consentText: document.getElementById("consent-text"),
   noticeRoot: document.getElementById("notice-root"),
   noticePath: document.getElementById("notice-path"),
   step6Title: document.getElementById("step6-title"),
@@ -353,42 +356,78 @@ function renderStep5Mode() {
       )
       .join("");
 
-  els.packPills.innerHTML = (packs || [])
-    .map((p) => {
-      const picked = state.selectedPacks.has(p.id);
-      const badge = recIDs.has(p.id) ? `<span class="toggle-chip-sub">Matched</span>` : `<span class="toggle-chip-sub">Pack</span>`;
-      return `<button type="button" class="toggle-chip ${picked ? "is-picked" : ""}" data-pack="${esc(p.id)}" title="${esc(p.description)}">${esc(p.name)} ${badge}</button>`;
-    })
-    .join("");
-  els.packPills.querySelectorAll("[data-pack]").forEach((btn) => {
-    btn.addEventListener("click", () => toggleItem("pack", btn.dataset.pack));
-  });
+  renderExtrasList(packs || [], addons || [], skills || [], recIDs);
 
-  els.addonPills.innerHTML = (addons || [])
-    .map((a) => {
-      const picked = state.selectedAddons.has(a.id);
-      const badge = recIDs.has(a.id) ? `<span class="toggle-chip-sub">Matched</span>` : "";
-      return `<button type="button" class="toggle-chip ${picked ? "is-picked" : ""}" data-addon="${esc(a.id)}" title="${esc(a.description)}">${esc(a.name)} ${badge}</button>`;
-    })
-    .join("");
-  els.addonPills.querySelectorAll("[data-addon]").forEach((btn) => {
-    btn.addEventListener("click", () => toggleItem("addon", btn.dataset.addon));
-  });
-
-  els.skillPills.innerHTML = (skills || [])
-    .map((s) => {
-      const picked = state.selectedSkills.has(s.id);
-      return `<button type="button" class="toggle-chip ${picked ? "is-picked" : ""}" data-skill="${esc(s.id)}" title="${esc(s.description)}">${esc(s.name)} <span class="toggle-chip-sub">Skill</span></button>`;
-    })
-    .join("");
-  els.skillPills.querySelectorAll("[data-skill]").forEach((btn) => {
-    btn.addEventListener("click", () => toggleItem("skill", btn.dataset.skill));
-  });
+  const mode = getMode();
+  els.consentText.textContent =
+    mode === "yolo"
+      ? "I understand Autopilot (YOLO) mode lets agents run commands and edit files without prompting. Existing configs are backed up automatically."
+      : "I understand Crewfitter will install the selected agents and back up any modified config files automatically.";
+  els.consentCheck.checked = state.consentChecked;
 
   const hasClaude = chosen.some((h) => h.id === "claude");
   const hasShim = chosen.some((h) => h.yolo && h.yolo.strategy === "wrapper_shim");
   els.noticeRoot.classList.toggle("hidden", !(doctor.isRoot && hasClaude));
   els.noticePath.classList.toggle("hidden", !(!doctor.localBinInPath && hasShim));
+}
+
+function renderExtrasList(packs, addons, skills, recIDs) {
+  const q = state.extrasQuery.trim().toLowerCase();
+  const matchesQuery = (item) => {
+    if (!q) return true;
+    return (
+      item.name.toLowerCase().includes(q) ||
+      item.id.toLowerCase().includes(q) ||
+      (item.description || "").toLowerCase().includes(q)
+    );
+  };
+
+  const groups = [
+    { title: "Role Packs", kind: "pack", items: packs.filter(matchesQuery), pickedSet: state.selectedPacks },
+    { title: "MCP Plugins", kind: "addon", items: addons.filter(matchesQuery), pickedSet: state.selectedAddons },
+    { title: "Workflow Skills", kind: "skill", items: skills.filter(matchesQuery), pickedSet: state.selectedSkills },
+  ].filter((g) => g.items.length > 0);
+
+  if (groups.length === 0) {
+    els.extrasList.innerHTML = `<div class="extra-empty">No packs, MCP plugins, or skills match "${esc(state.extrasQuery)}".</div>`;
+    return;
+  }
+
+  els.extrasList.innerHTML = groups
+    .map(
+      (g) => `
+    <div class="extra-group">
+      <div class="extra-group-title">${esc(g.title)} (${g.items.length})</div>
+      ${g.items
+        .map((item) => {
+          const checked = g.pickedSet.has(item.id) ? "checked" : "";
+          const badge = recIDs.has(item.id)
+            ? `<span class="match-tag">Matched</span>`
+            : item.id === "cross-harness-memory"
+            ? `<span class="match-tag">Shared memory</span>`
+            : "";
+          return `
+            <label class="extra-row">
+              <input type="checkbox" data-kind="${esc(g.kind)}" data-id="${esc(item.id)}" ${checked} />
+              <div class="extra-body">
+                <div class="extra-top">
+                  <span class="extra-name">${esc(item.name)}</span>
+                  ${badge}
+                </div>
+                <p class="extra-desc">${esc(item.description)}</p>
+              </div>
+            </label>
+          `;
+        })
+        .join("")}
+    </div>
+  `
+    )
+    .join("");
+
+  els.extrasList.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+    box.addEventListener("change", () => toggleItem(box.dataset.kind, box.dataset.id));
+  });
 }
 
 function renderFooter() {
@@ -430,7 +469,7 @@ function renderFooter() {
   }
 
   if (state.step === 4) {
-    els.footerCount.textContent = extras > 0 ? `${count} agents · ${extras} add-ons & skills` : `${count} selected`;
+    els.footerCount.textContent = extras > 0 ? `${count} agents · ${extras} extras` : `${count} selected`;
     els.footerActions.innerHTML = `
       <button type="button" class="btn btn-secondary" id="act-back-4">Back</button>
       <button type="button" class="btn btn-primary" id="act-next-4" ${count === 0 ? "disabled" : ""}>Next</button>
@@ -443,10 +482,11 @@ function renderFooter() {
   if (state.step === 5) {
     els.footerCount.textContent = `${count} agents · ${extras} synced extras`;
     const label = count === 1 ? "Install 1 Agent" : `Install ${count} Agents`;
+    const installDisabled = count === 0 || !state.consentChecked;
     els.footerActions.innerHTML = `
       <button type="button" class="btn btn-secondary" id="act-back-5">Back</button>
-      <button type="button" class="btn btn-secondary" id="act-preview">Preview plan</button>
-      <button type="button" class="btn btn-primary" id="act-install" ${count === 0 ? "disabled" : ""}>${esc(label)}</button>
+      <button type="button" class="btn btn-secondary" id="act-preview" ${count === 0 ? "disabled" : ""}>Preview plan</button>
+      <button type="button" class="btn btn-primary" id="act-install" ${installDisabled ? "disabled" : ""}>${esc(label)}</button>
     `;
     document.getElementById("act-back-5").addEventListener("click", () => goToStep(4));
     document.getElementById("act-preview").addEventListener("click", () => runInstall(true));
@@ -454,7 +494,6 @@ function renderFooter() {
     return;
   }
 
-  // Step 6: Finish
   els.footerCount.textContent = "";
   els.footerActions.innerHTML = `
     <button type="button" class="btn btn-secondary" id="act-more" ${state.busy ? "disabled" : ""}>Back to review</button>
@@ -538,7 +577,7 @@ function renderStep6Results(results, syncResults, dryRun, harnessByID) {
     els.step6Subtitle.textContent = "Everything looks good. Click Back to review, then Install when ready.";
   } else {
     els.step6Title.textContent = "Installation complete";
-    els.step6Subtitle.textContent = "Your agents, MCP plugins, and workflow skills are ready to use.";
+    els.step6Subtitle.textContent = "Your agents, MCP plugins, and shared memory skills are ready to use.";
   }
 
   els.installQueue.innerHTML = results
@@ -626,7 +665,6 @@ function renderStep6Results(results, syncResults, dryRun, harnessByID) {
     els.nextSteps.classList.add("hidden");
   }
 
-  // Always show the feedback card once finished (both dry-run and real install).
   els.feedbackCard.classList.remove("hidden");
 }
 
@@ -679,6 +717,24 @@ function renderDrawer() {
     });
   });
 }
+
+// Mode radio & Search & Consent events
+document.querySelectorAll('input[name="mode"]').forEach((radio) => {
+  radio.addEventListener("change", () => renderStep5Mode());
+});
+
+els.extrasSearch.addEventListener("input", (e) => {
+  state.extrasQuery = e.target.value;
+  if (state.data) {
+    const recIDs = new Set((state.data.scan.recommendations || []).map((r) => r.id));
+    renderExtrasList(state.data.packs || [], state.data.addons || [], state.data.skills || [], recIDs);
+  }
+});
+
+els.consentCheck.addEventListener("change", (e) => {
+  state.consentChecked = e.target.checked;
+  renderFooter();
+});
 
 els.btnDrawer.addEventListener("click", () => els.drawerBackdrop.classList.remove("hidden"));
 els.btnCloseDrawer.addEventListener("click", () => els.drawerBackdrop.classList.add("hidden"));

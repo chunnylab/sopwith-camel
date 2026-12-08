@@ -38,7 +38,7 @@
             </div>
             <h1>Welcome to Crewfitter</h1>
             <p class="welcome-lead">
-              Your outfitter for AI coding agents, MCP plugins, and engineering workflow skills. Everything is configured cleanly for your machine with automatic config backups.
+              Set up AI coding agents, MCP plugins, and shared workflow skills for your machine in a few guided steps.
             </p>
           </div>
 
@@ -50,25 +50,10 @@
               </svg>
             </div>
             <div>
-              <strong>Please do not rush through Next.</strong>
+              <strong>Take a moment on each step.</strong>
               <p>
-                Unlike traditional installers where you can click Next repeatedly without reading, each step here sets how your AI agents behave, what permissions they hold, and which tools they connect to. Take a few seconds to review each screen.
+                Every screen sets agent permissions and tools. Please review your choices instead of clicking Next rapidly.
               </p>
-            </div>
-          </div>
-
-          <div class="welcome-checklist">
-            <div class="welcome-item">
-              <span class="welcome-num">1</span>
-              <span>Tell us your primary work and how strict you want your coding workflow to be.</span>
-            </div>
-            <div class="welcome-item">
-              <span class="welcome-num">2</span>
-              <span>Review the recommended AI agents, MCP plugins, and permission mode.</span>
-            </div>
-            <div class="welcome-item">
-              <span class="welcome-num">3</span>
-              <span>Install in one click with automatic snapshot backups you can restore anytime.</span>
             </div>
           </div>
         </section>
@@ -157,14 +142,26 @@
           <div class="selected-summary" id="selected-summary"></div>
 
           <div class="addons-section">
-            <div class="addons-header">
-              <h2>Included packs, MCP plugins &amp; workflow skills</h2>
-              <p>Pre-filled from your answers. Click any item to add or remove it before installing.</p>
+            <div class="addons-top">
+              <div>
+                <h2>Packs, MCP plugins &amp; skills</h2>
+                <p>Synced across every selected agent, including shared cross-harness memory.</p>
+              </div>
+              <div class="search-wrap">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+                <input type="search" id="extras-search" class="search-input" placeholder="Search packs, MCP, or skills..." autocomplete="off" />
+              </div>
             </div>
-            <div class="pack-pills" id="pack-pills"></div>
-            <div class="addon-pills" id="addon-pills"></div>
-            <div class="addon-pills" id="skill-pills"></div>
+            <div class="extras-scroll" id="extras-list"></div>
           </div>
+
+          <label class="consent-box" id="consent-box">
+            <input type="checkbox" id="consent-check" />
+            <span id="consent-text">I understand Autopilot mode lets agents run commands without prompting (existing configs are backed up automatically).</span>
+          </label>
 
           <div class="notice notice-warn hidden" id="notice-root" role="alert">
             <strong>Running as root.</strong> Claude Code refuses Autopilot mode under root or sudo. Run Crewfitter as your regular user account.
