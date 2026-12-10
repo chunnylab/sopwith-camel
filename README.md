@@ -4,9 +4,19 @@
 
 # Sopwith Camel
 
-Sopwith Camel is a local-first hub for installing, updating, configuring, and uninstalling AI coding agent CLIs using their official commands. It manages Autopilot and default permission modes with automatic config backups, syncs cross-harness MCP servers and workflow skills, configures your shell `PATH`, and audits configs for bloat or duplicate aliases.
+Sopwith Camel is a unified control hub for AI coding agent CLIs. It installs, updates, configures, and uninstalls agents through their official commands, manages Autopilot and default permission modes with automatic config backups, syncs cross-harness MCP servers and workflow skills, configures your shell `PATH`, and audits configs for bloat or duplicate aliases.
+
+Planned capabilities include subscription-based auto-updates, security patches, and AI-assisted fleet maintenance.
 
 > **Why "Sopwith Camel"?** Named after the 1916 British biplane and inspired by the classic comic-strip idea of a pet house serving as a flying-ace home base: a cozy home where all your coding agents live, stay updated, and launch on Autopilot.
+
+## Autopilot-First Direction
+
+Sopwith Camel follows an **Autopilot-first** workflow:
+
+- **Default to Autopilot (`yolo`)**: Both the Setup Wizard and the Manage Hub treat Autopilot as the primary default mode for installing and configuring agents.
+- **Explicit opt-out to Safe**: `Ask First (Safe)` remains available as a secondary choice during setup, in the Manage Hub (`Return to default settings`), or per run with `SOPWITH_SAFE=1` on wrapper shims.
+- **Reversible by design**: Every config file or shell profile change creates a snapshot in `~/.sopwith-camel/backups/` before writing, and operations are logged to `~/.sopwith-camel/logs/`.
 
 ## Supported Tier 1 Harnesses
 
@@ -17,18 +27,56 @@ Sopwith Camel is a local-first hub for installing, updating, configuring, and un
 - `cursor` (Cursor CLI / `agent`)
 - `copilot` (GitHub Copilot CLI, often bundled by default with VS Code)
 
-## Quick Start
+## Installation
+
+### Prerequisites
+
+- **Git** (`git`)
+- **Go 1.24+** (`go`)
+- **Runtime tools for target CLIs** (`curl`, `bash`, and `nodejs` / `npm` where required by an agent's official installer)
+
+On a fresh Ubuntu or Debian machine:
 
 ```bash
-go build -o sopwith-camel ./cmd/sopwith-camel
+sudo apt-get update && sudo apt-get install -y curl git golang-go
+```
 
-# Launch the embedded Web GUI (opens Manage Hub if agents are already installed)
+If your distro packages an older Go release, install Go 1.24+ from [go.dev/dl](https://go.dev/dl/).
+
+### Build from Source
+
+```bash
+git clone https://github.com/chunnylab/sopwith-camel.git
+cd sopwith-camel
+go build -o sopwith-camel ./cmd/sopwith-camel
+```
+
+Optional: install the binary into `~/.local/bin` so `sopwith-camel` runs from any directory:
+
+```bash
+mkdir -p ~/.local/bin
+cp sopwith-camel ~/.local/bin/sopwith-camel
+```
+
+## Quick Start
+
+### Web GUI
+
+Launch the embedded Web GUI (opens Manage Hub automatically if agents are already installed):
+
+```bash
+# Local workstation
 ./sopwith-camel
 
-# Launch bound to all interfaces (for remote / Tailscale access)
+# Remote / VPN / container access (bind all interfaces)
 ./sopwith-camel --bind 0.0.0.0 --port 4242
+```
 
-# Headless CLI commands
+Open `http://127.0.0.1:4242` locally, or `http://<your-vpn-or-host-ip>:4242` when accessing remotely.
+
+### Headless CLI
+
+```bash
 ./sopwith-camel list
 ./sopwith-camel scan
 ./sopwith-camel doctor
@@ -40,11 +88,16 @@ go build -o sopwith-camel ./cmd/sopwith-camel
 ./sopwith-camel rollback
 ```
 
+## Backups and Diagnostic Logs
+
+- **Config snapshots**: Saved automatically in `~/.sopwith-camel/backups/` before any config or shell profile edit. Restore any snapshot from `Backups & health` in the Web GUI or with `./sopwith-camel rollback`.
+- **Diagnostic and crash logs**: Recorded in `~/.sopwith-camel/logs/events.jsonl` (including command durations, errors, and recovered HTTP panics). View recent entries or download `sopwith-camel-logs.json` from the `Backups & health` drawer.
+
 ## Architecture
 
-Core logic lives under `internal/` (`registry`, `backup`, `configpatch`, `configaudit`, `installer`, `syncer`, `doctor`, `scanner`, `server`) with zero third-party Go dependencies. The static frontend in `ui/` is embedded into the single binary via `go:embed`.
+Core logic lives under `internal/` (`registry`, `backup`, `configpatch`, `configaudit`, `diaglog`, `installer`, `syncer`, `doctor`, `scanner`, `server`) with zero third-party Go dependencies. The static frontend in `ui/` is embedded into the single binary via `go:embed`.
 
-## Session & Isolation Model
+## Session and Isolation Model
 
 Sopwith Camel manages installation, permission configuration, MCP/skill syncing, and config hygiene without interfering with agent runtime sessions:
 
@@ -52,4 +105,3 @@ Sopwith Camel manages installation, permission configuration, MCP/skill syncing,
 - **Zero runtime proxying:** For `claude`, `codex`, and `opencode`, Sopwith Camel patches only the static permission keys in the harness config file (`settings.json`, `config.toml`, `opencode.json`). For `agy`, `cursor`, and `copilot`, the wrapper shim in `~/.sopwith-camel/bin/` performs a direct `exec` to the real binary (passing the Autopilot flag unless `SOPWITH_SAFE=1`) without intercepting I/O or session state.
 - **Separate shared memory (opt-in):** Enabling `memory-mcp` configures the official `@modelcontextprotocol/server-memory` server to share facts across harnesses via `~/.agents/memory.jsonl` on demand, leaving native session histories isolated per tool.
 - **Reversible config-only backups:** Snapshots in `~/.sopwith-camel/backups/` cover only edited config files and shell profiles, never runtime session data.
-

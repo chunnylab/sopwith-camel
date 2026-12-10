@@ -2,13 +2,18 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
+	"path/filepath"
+	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/sopwith-camel/sopwith-camel/internal/backup"
 	"github.com/sopwith-camel/sopwith-camel/internal/configaudit"
 	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/diaglog"
 	"github.com/sopwith-camel/sopwith-camel/internal/doctor"
 	"github.com/sopwith-camel/sopwith-camel/internal/installer"
 	"github.com/sopwith-camel/sopwith-camel/internal/registry"
@@ -24,6 +29,7 @@ type Server struct {
 	installer    *installer.Service
 	syncer       *syncer.Engine
 	backups      *backup.Store
+	logs         *diaglog.Store
 	homeDir      string
 	workspaceDir string
 }
@@ -44,6 +50,7 @@ func New(
 		installer:    inst,
 		syncer:       syncEng,
 		backups:      backups,
+		logs:         diaglog.NewStore(filepath.Join(homeDir, ".sopwith-camel", "logs")),
 		homeDir:      homeDir,
 		workspaceDir: workspaceDir,
 	}
@@ -59,13 +66,54 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/audit", s.handleAudit)
 	mux.HandleFunc("/api/sync", s.handleSync)
 	mux.HandleFunc("/api/rollback", s.handleRollback)
+	mux.HandleFunc("/api/logs", s.handleLogs)
+	mux.HandleFunc("/api/logs/download", s.handleLogsDownload)
 
 	staticFS, err := fs.Sub(ui.Assets, ".")
 	if err != nil {
 		panic(err)
 	}
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
-	return mux
+	return s.recoverMiddleware(mux)
+}
+
+func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				s.logs.Record(diaglog.Entry{
+					Level:  "panic",
+					Action: r.Method + " " + r.URL.Path,
+					Error:  fmt.Sprintf("%v", rec),
+					Stack:  string(debug.Stack()),
+				})
+				writeError(w, http.StatusInternalServerError, "internal server error (logged to diagnostic logs)")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) logItemResults(action string, results []installer.ItemResult, dur time.Duration) {
+	ms := dur.Milliseconds()
+	for _, r := range results {
+		lvl := "info"
+		if r.Status == "failed" || r.Error != "" {
+			lvl = "error"
+		} else if r.Status == "partial" {
+			lvl = "warn"
+		}
+		s.logs.Record(diaglog.Entry{
+			Level:      lvl,
+			Action:     action,
+			HarnessID:  r.HarnessID,
+			Command:    r.InstallCommand,
+			Status:     r.Status,
+			DurationMs: ms,
+			Output:     r.Output,
+			Error:      r.Error,
+		})
+	}
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +197,7 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
+	start := time.Now()
 	results, err := s.installer.Install(r.Context(), installer.Request{
 		HarnessIDs:     req.Harnesses,
 		Mode:           req.Mode,
@@ -158,12 +207,16 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		emitSSE("progress", ev)
 	})
 	if err != nil {
+		s.logs.Record(diaglog.Entry{Level: "error", Action: "install", DurationMs: time.Since(start).Milliseconds(), Error: err.Error()})
 		if wantsStream {
 			emitSSE("error", map[string]string{"error": err.Error()})
 			return
 		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if !req.DryRun {
+		s.logItemResults("install", results, time.Since(start))
 	}
 
 	var syncResults []syncer.SyncItem
@@ -242,10 +295,15 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
 		return
 	}
+	start := time.Now()
 	results, err := s.installer.Update(r.Context(), req.Harnesses, req.DryRun)
 	if err != nil {
+		s.logs.Record(diaglog.Entry{Level: "error", Action: "update", DurationMs: time.Since(start).Milliseconds(), Error: err.Error()})
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if !req.DryRun {
+		s.logItemResults("update", results, time.Since(start))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
@@ -263,10 +321,15 @@ func (s *Server) handleUnregister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
 		return
 	}
+	start := time.Now()
 	results, err := s.installer.Unregister(r.Context(), req.Harnesses, req.DryRun)
 	if err != nil {
+		s.logs.Record(diaglog.Entry{Level: "error", Action: "unregister", DurationMs: time.Since(start).Milliseconds(), Error: err.Error()})
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if !req.DryRun {
+		s.logItemResults("unregister", results, time.Since(start))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
@@ -284,10 +347,15 @@ func (s *Server) handleUninstall(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
 		return
 	}
+	start := time.Now()
 	results, err := s.installer.Uninstall(r.Context(), req.Harnesses, req.DryRun)
 	if err != nil {
+		s.logs.Record(diaglog.Entry{Level: "error", Action: "uninstall", DurationMs: time.Since(start).Milliseconds(), Error: err.Error()})
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if !req.DryRun {
+		s.logItemResults("uninstall", results, time.Since(start))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
@@ -356,13 +424,47 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.backups.Restore(req.SnapshotID); err != nil {
+		s.logs.Record(diaglog.Entry{Level: "error", Action: "rollback", Output: req.SnapshotID, Error: err.Error()})
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.logs.Record(diaglog.Entry{Level: "info", Action: "rollback", Status: "restored", Output: req.SnapshotID})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"restored": req.SnapshotID,
 	})
+}
+
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	entries, err := s.logs.Recent(50)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"logDir":  s.logs.Dir(),
+		"entries": entries,
+	})
+}
+
+func (s *Server) handleLogsDownload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	raw, err := s.logs.ExportBundle()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="sopwith-camel-logs.json"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

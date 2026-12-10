@@ -9,8 +9,8 @@
 </head>
 <body>
   <div class="stage">
-    <div class="installer-window" role="application" aria-label="Sopwith Camel">
-      <header class="window-header" id="window-header">
+    <div class="installer-window" aria-label="Sopwith Camel">
+      <header class="window-header hidden" id="window-header">
         <div class="brand">
           <div class="brand-icon">
             <img src="/icons/logo.jpg" alt="Sopwith Camel" />
@@ -25,11 +25,29 @@
           <span>by chunnylab</span>
         </a>
       </header>
-      <div class="progress-track" id="progress-track" aria-hidden="true">
-        <div class="progress-fill" id="progress-fill" style="width: 14.28%"></div>
+      <div class="progress-wrap hidden" id="progress-wrap">
+        <div class="progress-meta">
+          <span class="step-indicator" id="step-indicator"></span>
+        </div>
+        <div class="progress-track" id="progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="7" aria-valuenow="1" aria-label="Setup progress">
+          <div class="progress-fill" id="progress-fill" style="width: 14.28%"></div>
+        </div>
       </div>
 
       <main class="window-body">
+        <!-- BOOT / LOADING & CONNECTION ERROR -->
+        <section class="step-view" id="step-boot" aria-live="polite">
+          <div class="boot-screen" id="boot-loading">
+            <div class="spinner" aria-hidden="true"></div>
+            <p class="boot-label">Checking installed agents and machine health...</p>
+          </div>
+          <div class="boot-error hidden" id="boot-error" role="alert">
+            <strong>Could not connect to Sopwith Camel</strong>
+            <p id="boot-error-msg">Unable to load local agent state.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-boot-retry">Retry connection</button>
+          </div>
+        </section>
+
         <!-- MANAGE / MODIFY HUB (SHOWN WHEN AGENTS ARE ALREADY INSTALLED) -->
         <section class="step-view hidden" id="step-hub">
           <div class="hub-header">
@@ -63,7 +81,7 @@
         </section>
 
         <!-- STEP 1: WELCOME -->
-        <section class="step-view" id="step-1">
+        <section class="step-view hidden" id="step-1">
           <div class="welcome-hero">
             <div class="welcome-mark">
               <img src="/icons/logo.jpg" alt="Sopwith Camel" />
@@ -82,9 +100,9 @@
               </svg>
             </div>
             <div>
-              <strong>Take a moment on each step.</strong>
+              <strong>What this setup configures</strong>
               <p>
-                Every screen sets agent permissions and tools. Please review your choices instead of clicking Next rapidly.
+                Installs official agent CLIs, registers MCP servers and workflow skills, sets permission defaults, and saves automatic config backups before any file changes.
               </p>
             </div>
           </div>
@@ -195,17 +213,20 @@
             <div class="addons-top">
               <div>
                 <h2>Packs, MCP plugins &amp; skills</h2>
-                <p>Synced across every selected agent, including shared cross-harness memory.</p>
+                <p id="extras-summary-line">Synced across every selected agent, including shared cross-harness memory.</p>
               </div>
-              <div class="search-wrap">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-extras" aria-expanded="false" aria-controls="extras-catalog-body">Customize items</button>
+            </div>
+            <div id="extras-catalog-body" class="hidden">
+              <div class="search-wrap extras-search-row">
                 <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" />
                   <path d="M21 21l-4.3-4.3" />
                 </svg>
                 <input type="search" id="extras-search" class="search-input" placeholder="Search packs, MCP, or skills..." autocomplete="off" />
               </div>
+              <div class="extras-scroll" id="extras-list"></div>
             </div>
-            <div class="extras-scroll" id="extras-list"></div>
           </div>
 
           <label class="consent-box" id="consent-box">
@@ -301,6 +322,14 @@
           <h3>Config Snapshots</h3>
           <p class="drawer-hint">Sopwith Camel saves a backup before changing any config file. Click Restore to undo.</p>
           <div class="backup-list" id="backup-list"></div>
+        </div>
+        <div class="drawer-section">
+          <div class="drawer-section-head">
+            <h3>Diagnostic Logs</h3>
+            <a class="btn btn-secondary btn-sm" href="/api/logs/download" download="sopwith-camel-logs.json">Download logs</a>
+          </div>
+          <p class="drawer-hint" id="logs-dir-hint">Stored locally in ~/.sopwith-camel/logs/</p>
+          <div class="diag-log-list" id="diag-log-list"></div>
         </div>
       </div>
     </aside>

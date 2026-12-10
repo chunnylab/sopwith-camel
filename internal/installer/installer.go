@@ -3,9 +3,11 @@ package installer
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
 	"github.com/sopwith-camel/sopwith-camel/internal/registry"
@@ -40,9 +42,22 @@ type ShellRunner interface {
 
 type osShellRunner struct{}
 
+const defaultCommandTimeout = 3 * time.Minute
+
 func (osShellRunner) RunShell(ctx context.Context, command string) (string, error) {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, defaultCommandTimeout)
+		defer cancel()
+	}
 	cmd := exec.CommandContext(ctx, "bash", "-lc", command)
+	cmd.Stdin = strings.NewReader("")
+	cmd.Env = append(os.Environ(), "CI=1", "TERM=dumb", "NO_COLOR=1")
+	cmd.WaitDelay = 3 * time.Second
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		return string(out), fmt.Errorf("command timed out after %s: %s", defaultCommandTimeout, command)
+	}
 	return string(out), err
 }
 

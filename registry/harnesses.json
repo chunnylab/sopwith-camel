@@ -189,13 +189,18 @@
       "uninstall": [
         {
           "kind": "cli",
-          "command": "opencode uninstall",
+          "command": "opencode uninstall --force",
           "requires": ["opencode"]
         },
         {
           "kind": "npm",
           "command": "npm uninstall -g opencode-ai",
           "requires": ["npm"]
+        },
+        {
+          "kind": "shell",
+          "command": "rm -f ~/.opencode/bin/opencode ~/.local/bin/opencode",
+          "requires": ["rm"]
         }
       ],
       "versionArgs": ["--version"],

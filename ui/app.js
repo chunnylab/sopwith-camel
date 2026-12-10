@@ -139,17 +139,32 @@ const state = {
   extrasQuery: "",
   consentChecked: false,
   harnessesOnly: false,
+  extrasExpanded: false,
   closed: false,
   busy: false,
   hubInitialized: false,
+  bootLoading: true,
+  bootError: "",
+  openInfoTips: new Set(),
+  lastFocusedEl: null,
   fromHub: false,
   hubLog: "",
+  hubActiveAction: null,
+  hubPendingAction: null,
+  pendingRestoreId: null,
 };
 
 const els = {
   windowHeader: document.getElementById("window-header"),
+  progressWrap: document.getElementById("progress-wrap"),
+  stepIndicator: document.getElementById("step-indicator"),
   progressTrack: document.getElementById("progress-track"),
   progressFill: document.getElementById("progress-fill"),
+  stepBoot: document.getElementById("step-boot"),
+  bootLoading: document.getElementById("boot-loading"),
+  bootError: document.getElementById("boot-error"),
+  bootErrorMsg: document.getElementById("boot-error-msg"),
+  btnBootRetry: document.getElementById("btn-boot-retry"),
   stepViews: {
     1: document.getElementById("step-1"),
     2: document.getElementById("step-2"),
@@ -180,6 +195,9 @@ const els = {
   selectedSummary: document.getElementById("selected-summary"),
   harnessesOnlyCheck: document.getElementById("harnesses-only-check"),
   addonsSection: document.getElementById("addons-section"),
+  btnToggleExtras: document.getElementById("btn-toggle-extras"),
+  extrasSummaryLine: document.getElementById("extras-summary-line"),
+  extrasCatalogBody: document.getElementById("extras-catalog-body"),
   extrasSearch: document.getElementById("extras-search"),
   extrasList: document.getElementById("extras-list"),
   consentCheck: document.getElementById("consent-check"),
@@ -204,6 +222,8 @@ const els = {
   drawerBackdrop: document.getElementById("drawer-backdrop"),
   drawerMeta: document.getElementById("drawer-meta"),
   backupList: document.getElementById("backup-list"),
+  logsDirHint: document.getElementById("logs-dir-hint"),
+  diagLogList: document.getElementById("diag-log-list"),
 };
 
 els.feedbackLink.href = FEEDBACK_FORM_URL;
@@ -289,10 +309,15 @@ function toggleItem(kind, id) {
 }
 
 async function fetchState() {
+  state.bootLoading = !state.data;
+  state.bootError = "";
+  if (!state.data) renderAll();
   try {
     const res = await fetch("/api/state");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.data = await res.json();
+    state.bootLoading = false;
+    state.bootError = "";
 
     if (!state.hubInitialized && state.data.doctor && Array.isArray(state.data.doctor.harnesses)) {
       state.hubInitialized = true;
@@ -312,22 +337,39 @@ async function fetchState() {
     }
     renderAll();
   } catch (err) {
-    els.roleGrid.innerHTML = `<div class="loading-box">Could not connect to Sopwith Camel: ${esc(err.message)}</div>`;
+    state.bootLoading = false;
+    state.bootError = err.message || "Connection failed";
+    renderAll();
   }
 }
 
 function renderAll() {
-  const isHub = !state.closed && state.step === "hub";
-  const isWelcome = !state.closed && state.step === 1;
-  els.windowHeader.classList.toggle("hidden", isWelcome);
-  els.progressTrack.classList.toggle("hidden", isWelcome || isHub);
+  const isBoot = !state.data;
+  const isHub = !isBoot && !state.closed && state.step === "hub";
+  const isWelcome = !isBoot && !state.closed && state.step === 1;
+  els.windowHeader.classList.toggle("hidden", isBoot || isWelcome);
+  els.progressWrap.classList.toggle("hidden", isBoot || isWelcome || isHub || state.closed);
   els.progressFill.style.width = state.closed || isHub ? "100%" : `${(state.step / TOTAL_STEPS) * 100}%`;
+  if (!isBoot && !isHub && !state.closed) {
+    const label = STEP_LABELS[state.step] || "";
+    els.stepIndicator.textContent = `Step ${state.step} of ${TOTAL_STEPS}${label ? ` · ${label}` : ""}`;
+    els.progressTrack.setAttribute("aria-valuenow", String(state.step));
+  }
+
+  els.stepBoot.classList.toggle("hidden", !isBoot);
+  if (isBoot) {
+    els.bootLoading.classList.toggle("hidden", Boolean(state.bootError));
+    els.bootError.classList.toggle("hidden", !state.bootError);
+    if (state.bootError) {
+      els.bootErrorMsg.textContent = `Could not connect to Sopwith Camel: ${state.bootError}`;
+    }
+  }
 
   for (let n = 1; n <= TOTAL_STEPS; n++) {
-    els.stepViews[n].classList.toggle("hidden", state.closed || isHub || n !== state.step);
+    els.stepViews[n].classList.toggle("hidden", isBoot || state.closed || isHub || n !== state.step);
   }
   els.stepHub.classList.toggle("hidden", !isHub);
-  els.stepClosed.classList.toggle("hidden", !state.closed);
+  els.stepClosed.classList.toggle("hidden", isBoot || !state.closed);
 
   if (state.closed) {
     els.footerCount.textContent = "All set";
@@ -335,8 +377,9 @@ function renderAll() {
     return;
   }
 
-  if (!state.data) {
-    renderFooter();
+  if (isBoot) {
+    els.footerCount.textContent = state.bootError ? "Connection error" : "Connecting...";
+    els.footerActions.innerHTML = "";
     return;
   }
 
@@ -356,6 +399,15 @@ function renderAll() {
   renderDrawer();
 }
 
+function hubBtnContent(active, label, busyLabel) {
+  if (!active) return esc(label);
+  return `<span class="btn-spinner" aria-hidden="true"></span><span>${esc(busyLabel)}</span>`;
+}
+
+function isHubActionBusy(id, action) {
+  return Boolean(state.hubActiveAction && state.hubActiveAction.id === id && state.hubActiveAction.action === action);
+}
+
 function renderHub() {
   const { harnesses = [], doctor = {}, installed = {} } = state.data;
   const docByID = new Map((doctor.harnesses || []).map((d) => [d.id, d]));
@@ -372,8 +424,18 @@ function renderHub() {
     <div class="hub-stat">Shim PATH<strong>${doctor.localBinInPath ? "Active" : "Shell profile"}</strong></div>
   `;
 
+  const updateAllBusy = isHubActionBusy("all", "update-all");
+  const auditBusy = isHubActionBusy("all", "audit");
   els.hubBtnUpdateAll.disabled = state.busy || installedHarnesses.length === 0;
+  els.hubBtnUpdateAll.classList.toggle("is-loading", updateAllBusy);
+  els.hubBtnUpdateAll.setAttribute("aria-busy", updateAllBusy ? "true" : "false");
+  els.hubBtnUpdateAll.innerHTML = hubBtnContent(updateAllBusy, "Update all", "Updating...");
+
   els.hubBtnAudit.disabled = state.busy;
+  els.hubBtnAudit.classList.toggle("is-loading", auditBusy);
+  els.hubBtnAudit.setAttribute("aria-busy", auditBusy ? "true" : "false");
+  els.hubBtnAudit.innerHTML = hubBtnContent(auditBusy, "Run Config Audit", "Auditing...");
+
   els.hubBtnExtras.disabled = state.busy || installedHarnesses.length === 0;
 
   if (installedHarnesses.length === 0) {
@@ -387,6 +449,40 @@ function renderHub() {
         const switchLabel = d.yoloActive ? "Return to default settings" : "Enable Autopilot";
         const hasUpdate = Array.isArray(h.update) && h.update.length > 0;
         const hasUninstall = Array.isArray(h.uninstall) && h.uninstall.length > 0;
+        const pending = state.hubPendingAction && state.hubPendingAction.id === h.id ? state.hubPendingAction : null;
+        const updateBusy = isHubActionBusy(h.id, "update");
+        const modeBusy = isHubActionBusy(h.id, "mode");
+        const unregBusy = isHubActionBusy(h.id, "unregister");
+        const uninstBusy = isHubActionBusy(h.id, "uninstall");
+
+        let actionsHtml = "";
+        if (pending && pending.type === "yolo") {
+          actionsHtml = `
+            <span class="hub-confirm-label">Enable Autopilot?</span>
+            <button type="button" class="btn btn-primary btn-sm" data-hub-confirm="yolo" data-id="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Confirm Autopilot</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-hub-cancel ${state.busy ? "disabled" : ""}>Cancel</button>
+          `;
+        } else if (pending && pending.type === "unregister") {
+          actionsHtml = `
+            <span class="hub-confirm-label">Remove Sopwith Camel shims?</span>
+            <button type="button" class="btn btn-primary btn-sm" data-hub-confirm="unregister" data-id="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Confirm Unregister</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-hub-cancel ${state.busy ? "disabled" : ""}>Cancel</button>
+          `;
+        } else if (pending && pending.type === "uninstall") {
+          actionsHtml = `
+            <span class="hub-confirm-label">Uninstall CLI binary?</span>
+            <button type="button" class="btn btn-secondary btn-sm btn-danger-ghost" data-hub-confirm="uninstall" data-id="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Confirm Uninstall</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-hub-cancel ${state.busy ? "disabled" : ""}>Cancel</button>
+          `;
+        } else {
+          actionsHtml = `
+            <button type="button" class="btn btn-secondary btn-sm ${updateBusy ? "is-loading" : ""}" data-hub-update="${esc(h.id)}" ${state.busy || !hasUpdate ? "disabled" : ""} ${updateBusy ? 'aria-busy="true"' : ""}>${hubBtnContent(updateBusy, "Update", "Updating...")}</button>
+            <button type="button" class="btn btn-secondary btn-sm ${modeBusy ? "is-loading" : ""}" data-hub-mode="${esc(h.id)}" data-next-mode="${esc(nextMode)}" ${state.busy ? "disabled" : ""} ${modeBusy ? 'aria-busy="true"' : ""}>${hubBtnContent(modeBusy, switchLabel, "Applying...")}</button>
+            <button type="button" class="btn btn-secondary btn-sm ${unregBusy ? "is-loading" : ""}" data-hub-unregister="${esc(h.id)}" ${state.busy ? "disabled" : ""} ${unregBusy ? 'aria-busy="true"' : ""} title="Remove Sopwith Camel shim/config only (keeps CLI installed)">${hubBtnContent(unregBusy, "Unregister", "Removing...")}</button>
+            <button type="button" class="btn btn-secondary btn-sm btn-danger-ghost ${uninstBusy ? "is-loading" : ""}" data-hub-uninstall="${esc(h.id)}" ${state.busy || !hasUninstall ? "disabled" : ""} ${uninstBusy ? 'aria-busy="true"' : ""} title="Revert Sopwith Camel config and uninstall CLI binary">${hubBtnContent(uninstBusy, "Uninstall CLI", "Uninstalling...")}</button>
+          `;
+        }
+
         return `
           <div class="hub-row">
             <div class="hub-row-left">
@@ -399,12 +495,7 @@ function renderHub() {
                 <div class="hub-row-sub">${esc(d.version || h.binary)} · ${esc(d.yoloDetail || "")}</div>
               </div>
             </div>
-            <div class="hub-row-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-hub-update="${esc(h.id)}" ${state.busy || !hasUpdate ? "disabled" : ""}>Update</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-hub-mode="${esc(h.id)}" data-next-mode="${esc(nextMode)}" ${state.busy ? "disabled" : ""}>${esc(switchLabel)}</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-hub-unregister="${esc(h.id)}" ${state.busy ? "disabled" : ""} title="Remove Sopwith Camel shim/config only (keeps CLI installed)">Unregister</button>
-              <button type="button" class="btn btn-secondary btn-sm btn-danger-ghost" data-hub-uninstall="${esc(h.id)}" ${state.busy || !hasUninstall ? "disabled" : ""} title="Revert Sopwith Camel config and uninstall CLI binary">Uninstall CLI</button>
-            </div>
+            <div class="hub-row-actions">${actionsHtml}</div>
           </div>
         `;
       })
@@ -414,8 +505,21 @@ function renderHub() {
   if (availableHarnesses.length > 0) {
     els.hubAvailableSection.classList.remove("hidden");
     els.hubAvailableList.innerHTML = availableHarnesses
-      .map(
-        (h) => `
+      .map((h) => {
+        const isInstalling = isHubActionBusy(h.id, "install");
+        const pendingInstall = state.hubPendingAction && state.hubPendingAction.id === h.id && state.hubPendingAction.type === "install";
+        let actionsHtml = "";
+        if (pendingInstall && !isInstalling) {
+          actionsHtml = `
+            <span class="hub-confirm-label">Mode:</span>
+            <button type="button" class="btn btn-primary btn-sm" data-hub-install-mode="yolo" data-id="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Autopilot (Default)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-hub-install-mode="safe" data-id="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Ask First (Safe)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-hub-cancel ${state.busy ? "disabled" : ""}>Cancel</button>
+          `;
+        } else {
+          actionsHtml = `<button type="button" class="btn btn-primary btn-sm ${isInstalling ? "is-loading" : ""}" data-hub-install="${esc(h.id)}" ${state.busy ? "disabled" : ""} ${isInstalling ? 'aria-busy="true"' : ""}>${hubBtnContent(isInstalling, "Install", "Installing...")}</button>`;
+        }
+        return `
         <div class="hub-row">
           <div class="hub-row-left">
             <div class="queue-logo logo-${esc(h.id)}"><img src="${logoPath(h.id)}" alt="" /></div>
@@ -424,12 +528,10 @@ function renderHub() {
               <div class="hub-row-sub">${esc(h.description)}</div>
             </div>
           </div>
-          <div class="hub-row-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-hub-install="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Install</button>
-          </div>
+          <div class="hub-row-actions">${actionsHtml}</div>
         </div>
-      `
-      )
+      `;
+      })
       .join("");
   } else {
     els.hubAvailableSection.classList.add("hidden");
@@ -443,41 +545,81 @@ function renderHub() {
   }
 
   els.hubInstalledList.querySelectorAll("[data-hub-update]").forEach((btn) => {
-    btn.addEventListener("click", () => runHubEndpoint("/api/update", { harnesses: [btn.dataset.hubUpdate] }, `Updating ${btn.dataset.hubUpdate}...`));
+    btn.addEventListener("click", () => {
+      state.hubPendingAction = null;
+      runHubEndpoint("/api/update", { harnesses: [btn.dataset.hubUpdate] }, `Updating ${btn.dataset.hubUpdate}...`, { id: btn.dataset.hubUpdate, action: "update" });
+    });
   });
   els.hubInstalledList.querySelectorAll("[data-hub-mode]").forEach((btn) => {
-    btn.addEventListener("click", () =>
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.hubMode;
+      const next = btn.dataset.nextMode;
+      if (next === "yolo") {
+        state.hubPendingAction = { type: "yolo", id };
+        renderHub();
+        return;
+      }
+      state.hubPendingAction = null;
       runHubEndpoint(
         "/api/install",
-        { harnesses: [btn.dataset.hubMode], mode: btn.dataset.nextMode, dryRun: false },
-        `Switching ${btn.dataset.hubMode} to ${btn.dataset.nextMode}...`
-      )
-    );
+        { harnesses: [id], mode: next, dryRun: false },
+        `Switching ${id} to ${next}...`,
+        { id, action: "mode" }
+      );
+    });
   });
   els.hubInstalledList.querySelectorAll("[data-hub-unregister]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = btn.dataset.hubUnregister;
-      if (!window.confirm(`Unregister ${id} from Sopwith Camel? This removes Sopwith Camel shims/Autopilot settings only and keeps the CLI installed.`)) return;
-      runHubEndpoint("/api/unregister", { harnesses: [id], dryRun: false }, `Unregistering ${id} from Sopwith Camel...`);
+      state.hubPendingAction = { type: "unregister", id: btn.dataset.hubUnregister };
+      renderHub();
     });
   });
   els.hubInstalledList.querySelectorAll("[data-hub-uninstall]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = btn.dataset.hubUninstall;
-      if (!window.confirm(`Uninstall ${id} CLI binary using its official uninstall command and revert Sopwith Camel config/shims?`)) return;
-      runHubEndpoint("/api/uninstall", { harnesses: [id], dryRun: false }, `Uninstalling ${id} CLI...`);
+      state.hubPendingAction = { type: "uninstall", id: btn.dataset.hubUninstall };
+      renderHub();
     });
   });
   els.hubAvailableList.querySelectorAll("[data-hub-install]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = btn.dataset.hubInstall;
-      runHubEndpoint("/api/install", { harnesses: [id], mode: "yolo", dryRun: false }, `Installing ${id}...`);
+      state.hubPendingAction = { type: "install", id: btn.dataset.hubInstall };
+      renderHub();
+    });
+  });
+
+  document.querySelectorAll("[data-hub-cancel]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.hubPendingAction = null;
+      renderHub();
+    });
+  });
+  els.hubInstalledList.querySelectorAll("[data-hub-confirm]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      const kind = btn.dataset.hubConfirm;
+      state.hubPendingAction = null;
+      if (kind === "yolo") {
+        runHubEndpoint("/api/install", { harnesses: [id], mode: "yolo", dryRun: false }, `Enabling Autopilot for ${id}...`, { id, action: "mode" });
+      } else if (kind === "unregister") {
+        runHubEndpoint("/api/unregister", { harnesses: [id], dryRun: false }, `Unregistering ${id} from Sopwith Camel...`, { id, action: "unregister" });
+      } else if (kind === "uninstall") {
+        runHubEndpoint("/api/uninstall", { harnesses: [id], dryRun: false }, `Uninstalling ${id} CLI...`, { id, action: "uninstall" });
+      }
+    });
+  });
+  els.hubAvailableList.querySelectorAll("[data-hub-install-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      const mode = btn.dataset.hubInstallMode;
+      state.hubPendingAction = null;
+      runHubEndpoint("/api/install", { harnesses: [id], mode, dryRun: false }, `Installing ${id} (${mode})...`, { id, action: "install" });
     });
   });
 }
 
-async function runHubEndpoint(url, body, pendingMsg) {
+async function runHubEndpoint(url, body, pendingMsg, opts = {}) {
   state.busy = true;
+  state.hubActiveAction = opts.id && opts.action ? { id: opts.id, action: opts.action } : null;
   state.hubLog = pendingMsg;
   renderAll();
   try {
@@ -511,8 +653,27 @@ async function runHubEndpoint(url, body, pendingMsg) {
     state.hubLog = `Error: ${err.message}`;
   } finally {
     state.busy = false;
+    state.hubActiveAction = null;
     await fetchState();
   }
+}
+
+function wireRadioGroup(container, selector, onSelect) {
+  const items = Array.from(container.querySelectorAll(selector));
+  items.forEach((btn, idx) => {
+    btn.addEventListener("keydown", (e) => {
+      let nextIdx = -1;
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") nextIdx = (idx + 1) % items.length;
+      else if (e.key === "ArrowUp" || e.key === "ArrowLeft") nextIdx = (idx - 1 + items.length) % items.length;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const target = items[nextIdx];
+        onSelect(target);
+        const refreshed = container.querySelectorAll(selector)[nextIdx];
+        if (refreshed) refreshed.focus();
+      }
+    });
+  });
 }
 
 function renderStep2Role() {
@@ -522,7 +683,7 @@ function renderStep2Role() {
     const picked = state.roleId === r.id;
     const matchBadge = recIDs.has(r.id) ? `<span class="match-tag">Matches your machine</span>` : "";
     return `
-      <button type="button" class="role-card ${picked ? "is-selected" : ""}" data-role="${esc(r.id)}" aria-checked="${picked}">
+      <button type="button" role="radio" tabindex="${picked ? "0" : "-1"}" class="role-card ${picked ? "is-selected" : ""}" data-role="${esc(r.id)}" aria-checked="${picked}">
         <div class="role-icon" aria-hidden="true">${r.icon}</div>
         <div>
           <div class="role-top">
@@ -535,14 +696,16 @@ function renderStep2Role() {
     `;
   }).join("");
 
+  const selectRole = (btn) => {
+    state.roleId = btn.dataset.role;
+    state.followupsSeeded = false;
+    state.profileApplied = false;
+    renderAll();
+  };
   els.roleGrid.querySelectorAll("[data-role]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.roleId = btn.dataset.role;
-      state.followupsSeeded = false;
-      state.profileApplied = false;
-      renderAll();
-    });
+    btn.addEventListener("click", () => selectRole(btn));
   });
+  wireRadioGroup(els.roleGrid, "[data-role]", selectRole);
 }
 
 function renderStep3Followups() {
@@ -552,6 +715,7 @@ function renderStep3Followups() {
 
   els.followupList.innerHTML = FOLLOWUP_QUESTIONS.map((q) => {
     const isYes = Boolean(state.followups[q.id]);
+    const isTipOpen = state.openInfoTips.has(q.id);
     const installedCount =
       q.addons.filter((id) => (installedAddons[id] || []).length > 0).length +
       q.skills.filter((id) => (installedSkills[id] || []).length > 0).length;
@@ -565,10 +729,11 @@ function renderStep3Followups() {
         <div>
           <div class="followup-title">
             <span>${esc(q.title)}</span>
-            <button type="button" class="info-tip" aria-label="What is this?">?<span class="info-tip-pop">${esc(q.info || q.desc)}</span></button>
+            <button type="button" class="info-tip ${isTipOpen ? "is-open" : ""}" data-info-id="${esc(q.id)}" aria-label="More details about ${esc(q.title)}" aria-expanded="${isTipOpen}" aria-controls="info-note-${esc(q.id)}">?</button>
             ${badge}
           </div>
           <p class="followup-desc">${esc(q.desc)}</p>
+          <p class="info-note ${isTipOpen ? "" : "hidden"}" id="info-note-${esc(q.id)}">${esc(q.info || q.desc)}</p>
         </div>
         <div class="yn-group" role="group" aria-label="${esc(q.title)}">
           <button type="button" class="yn-btn ${isYes ? "is-active" : ""}" data-q="${esc(q.id)}" data-val="yes">Yes</button>
@@ -577,6 +742,15 @@ function renderStep3Followups() {
       </div>
     `;
   }).join("");
+
+  els.followupList.querySelectorAll("[data-info-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.infoId;
+      if (state.openInfoTips.has(id)) state.openInfoTips.delete(id);
+      else state.openInfoTips.add(id);
+      renderStep3Followups();
+    });
+  });
 
   els.followupList.querySelectorAll(".yn-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -591,7 +765,7 @@ function renderStep4Rigor() {
   els.rigorGrid.innerHTML = RIGOR_LEVELS.map((lv) => {
     const picked = state.rigorId === lv.id;
     return `
-      <button type="button" class="rigor-card ${picked ? "is-selected" : ""}" data-rigor="${esc(lv.id)}" aria-checked="${picked}">
+      <button type="button" role="radio" tabindex="${picked ? "0" : "-1"}" class="rigor-card ${picked ? "is-selected" : ""}" data-rigor="${esc(lv.id)}" aria-checked="${picked}">
         <div class="rigor-title">${esc(lv.name)}</div>
         <p class="rigor-desc">${esc(lv.desc)}</p>
         <div class="rigor-tags">
@@ -601,13 +775,15 @@ function renderStep4Rigor() {
     `;
   }).join("");
 
+  const selectRigor = (btn) => {
+    state.rigorId = btn.dataset.rigor;
+    state.profileApplied = false;
+    renderAll();
+  };
   els.rigorGrid.querySelectorAll("[data-rigor]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.rigorId = btn.dataset.rigor;
-      state.profileApplied = false;
-      renderAll();
-    });
+    btn.addEventListener("click", () => selectRigor(btn));
   });
+  wireRadioGroup(els.rigorGrid, "[data-rigor]", selectRigor);
 }
 
 function renderStep5Crew() {
@@ -692,28 +868,62 @@ function renderStep6Mode() {
   const chosen = harnesses.filter((h) => state.selected.has(h.id));
   const recIDs = new Set((scan.recommendations || []).map((r) => r.id));
 
-  els.selectedSummary.innerHTML =
-    `<span class="summary-label">Crew (${chosen.length}):</span>` +
-    chosen
-      .map((h) => {
-        const st = statusMap.get(h.id) || {};
-        const badge = st.installed
-          ? `<span class="chip-status is-ok">Already installed</span>`
-          : `<span class="chip-status">New install</span>`;
-        return `
-      <span class="summary-chip">
-        <img src="${logoPath(h.id)}" alt="" />
-        <span>${esc(h.name)}</span>
-        ${badge}
-      </span>
-    `;
-      })
-      .join("");
+  if (state.fromHub) {
+    const installedHarnesses = harnesses.filter((h) => (statusMap.get(h.id) || {}).installed);
+    els.selectedSummary.innerHTML =
+      `<span class="summary-label">Target agents (${chosen.length}):</span>` +
+      installedHarnesses
+        .map((h) => {
+          const active = state.selected.has(h.id);
+          return `
+        <button type="button" class="summary-chip summary-chip-toggle ${active ? "is-active" : ""}" data-hub-target="${esc(h.id)}" aria-pressed="${active}">
+          <img src="${logoPath(h.id)}" alt="" />
+          <span>${esc(h.name)}</span>
+          <span class="chip-status ${active ? "is-ok" : ""}">${active ? "Included" : "Skipped"}</span>
+        </button>
+      `;
+        })
+        .join("");
+    els.selectedSummary.querySelectorAll("[data-hub-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.hubTarget;
+        if (state.selected.has(id)) state.selected.delete(id);
+        else state.selected.add(id);
+        renderAll();
+      });
+    });
+  } else {
+    els.selectedSummary.innerHTML =
+      `<span class="summary-label">Crew (${chosen.length}):</span>` +
+      chosen
+        .map((h) => {
+          const st = statusMap.get(h.id) || {};
+          const badge = st.installed
+            ? `<span class="chip-status is-ok">Already installed</span>`
+            : `<span class="chip-status">New install</span>`;
+          return `
+        <span class="summary-chip">
+          <img src="${logoPath(h.id)}" alt="" />
+          <span>${esc(h.name)}</span>
+          ${badge}
+        </span>
+      `;
+        })
+        .join("");
+  }
 
   els.harnessesOnlyCheck.checked = state.harnessesOnly;
   els.addonsSection.classList.toggle("hidden", state.harnessesOnly);
   if (!state.harnessesOnly) {
-    renderExtrasList(packs || [], addons || [], skills || [], recIDs);
+    const totalCount = (packs || []).length + (addons || []).length + (skills || []).length;
+    const expanded = state.extrasExpanded || state.fromHub;
+    els.extrasCatalogBody.classList.toggle("hidden", !expanded);
+    els.btnToggleExtras.setAttribute("aria-expanded", expanded ? "true" : "false");
+    els.btnToggleExtras.textContent = expanded ? "Hide catalog" : `Customize (${totalCount} items)`;
+    els.extrasSummaryLine.textContent = `${state.selectedPacks.size} pack(s), ${state.selectedAddons.size} MCP(s), ${state.selectedSkills.size} skill(s) selected across your crew.`;
+    if (expanded) {
+      renderExtrasList(packs || [], addons || [], skills || [], recIDs);
+    }
   }
 
   const mode = getMode();
@@ -903,7 +1113,12 @@ function renderFooter() {
       : `Install ${count} Agents`;
     const backLabel = state.fromHub ? "Back to Hub" : "Back";
     const installDisabled = count === 0 || !state.consentChecked;
+    const hintHtml =
+      count > 0 && !state.consentChecked
+        ? `<span class="install-hint">Check consent above to install</span>`
+        : "";
     els.footerActions.innerHTML = `
+      ${hintHtml}
       <button type="button" class="btn btn-secondary" id="act-back-6">${backLabel}</button>
       <button type="button" class="btn btn-secondary" id="act-preview" ${count === 0 ? "disabled" : ""}>Preview plan</button>
       <button type="button" class="btn btn-primary" id="act-install" ${installDisabled ? "disabled" : ""}>${esc(label)}</button>
@@ -939,9 +1154,21 @@ function renderFooter() {
 }
 
 function finishWizard() {
+  const hasInstalled = Boolean(
+    state.data &&
+      state.data.doctor &&
+      Array.isArray(state.data.doctor.harnesses) &&
+      state.data.doctor.harnesses.some((h) => h.installed)
+  );
+  if (hasInstalled) {
+    state.fromHub = false;
+    state.closed = false;
+    state.step = "hub";
+    renderAll();
+    return;
+  }
   state.closed = true;
   renderAll();
-  window.close();
 }
 
 async function runInstall(dryRun) {
@@ -1214,7 +1441,8 @@ function renderStep7Results(results, syncResults, audit, pathResult, dryRun, har
     els.nextSteps.classList.add("hidden");
   }
 
-  els.feedbackCard.classList.remove("hidden");
+  const hasFeedbackUrl = Boolean(FEEDBACK_FORM_URL && FEEDBACK_FORM_URL !== "https://docs.google.com/forms/");
+  els.feedbackCard.classList.toggle("hidden", !hasFeedbackUrl);
 }
 
 function renderDrawer() {
@@ -1233,34 +1461,58 @@ function renderDrawer() {
 
   els.backupList.innerHTML = backups
     .slice(0, 10)
-    .map(
-      (b) => `
+    .map((b) => {
+      const isConfirming = state.pendingRestoreId === b.id;
+      const actionHtml = isConfirming
+        ? `<div class="backup-confirm">
+             <button type="button" class="btn btn-primary btn-sm" data-restore-confirm="${esc(b.id)}">Confirm Restore</button>
+             <button type="button" class="btn btn-secondary btn-sm" data-restore-cancel>Cancel</button>
+           </div>`
+        : `<button type="button" class="btn btn-secondary btn-sm" data-restore="${esc(b.id)}">Restore</button>`;
+      return `
     <div class="backup-row">
       <div>
         <code>${esc(b.id)}</code>
         <div class="backup-path">${esc(b.targetPath)}</div>
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" data-restore="${esc(b.id)}">Restore</button>
+      ${actionHtml}
     </div>
-  `
-    )
+  `;
+    })
     .join("");
 
   els.backupList.querySelectorAll("[data-restore]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.pendingRestoreId = btn.dataset.restore;
+      renderDrawer();
+    });
+  });
+
+  els.backupList.querySelectorAll("[data-restore-cancel]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.pendingRestoreId = null;
+      renderDrawer();
+    });
+  });
+
+  els.backupList.querySelectorAll("[data-restore-confirm]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      const snapshotId = btn.dataset.restoreConfirm;
       btn.disabled = true;
-      btn.textContent = "Restoring...";
+      btn.classList.add("is-loading");
+      btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>Restoring...</span>`;
       try {
         const res = await fetch("/api/rollback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ snapshotId: btn.dataset.restore }),
+          body: JSON.stringify({ snapshotId }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        btn.textContent = "Restored";
+        state.pendingRestoreId = null;
         await fetchState();
       } catch {
         btn.textContent = "Failed";
+        btn.classList.remove("is-loading");
         btn.disabled = false;
       }
     });
@@ -1268,7 +1520,16 @@ function renderDrawer() {
 }
 
 document.querySelectorAll('input[name="mode"]').forEach((radio) => {
-  radio.addEventListener("change", () => renderStep6Mode());
+  radio.addEventListener("change", () => {
+    state.consentChecked = false;
+    renderStep6Mode();
+    renderFooter();
+  });
+});
+
+els.btnToggleExtras.addEventListener("click", () => {
+  state.extrasExpanded = !state.extrasExpanded;
+  renderStep6Mode();
 });
 
 els.extrasSearch.addEventListener("input", (e) => {
@@ -1289,10 +1550,88 @@ els.harnessesOnlyCheck.addEventListener("change", (e) => {
   renderAll();
 });
 
-els.btnDrawer.addEventListener("click", () => els.drawerBackdrop.classList.remove("hidden"));
-els.btnCloseDrawer.addEventListener("click", () => els.drawerBackdrop.classList.add("hidden"));
+function openDrawer() {
+  state.lastFocusedEl = document.activeElement;
+  els.drawerBackdrop.classList.remove("hidden");
+  els.btnCloseDrawer.focus();
+  loadDiagnosticLogs();
+}
+
+async function loadDiagnosticLogs() {
+  if (!els.diagLogList) return;
+  els.diagLogList.innerHTML = `<div class="drawer-hint">Loading logs...</div>`;
+  try {
+    const res = await fetch("/api/logs");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (data.logDir && els.logsDirHint) {
+      els.logsDirHint.textContent = `Stored at ${data.logDir}`;
+    }
+    const entries = data.entries || [];
+    if (entries.length === 0) {
+      els.diagLogList.innerHTML = `<div class="drawer-hint">No diagnostic events recorded yet.</div>`;
+      return;
+    }
+    els.diagLogList.innerHTML = entries
+      .slice(0, 15)
+      .map((e) => {
+        const isErr = e.level === "error" || e.level === "panic";
+        const ts = e.timestamp ? e.timestamp.replace("T", " ").replace(/\.\d+Z$/, "Z") : "";
+        const target = e.harnessId ? ` · ${e.harnessId}` : "";
+        const detail = e.error || e.output || e.command || "";
+        return `
+          <div class="diag-log-row ${isErr ? "is-error" : ""}">
+            <div class="diag-log-top">
+              <strong>${esc(e.action)}${esc(target)}</strong>
+              <span class="diag-log-status">${esc(e.status || e.level)}</span>
+            </div>
+            <div class="diag-log-meta">${esc(ts)}${e.durationMs ? ` · ${e.durationMs}ms` : ""}</div>
+            ${detail ? `<div class="diag-log-detail">${esc(detail)}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+  } catch (err) {
+    els.diagLogList.innerHTML = `<div class="drawer-hint">Could not load logs: ${esc(err.message)}</div>`;
+  }
+}
+
+function closeDrawer() {
+  els.drawerBackdrop.classList.add("hidden");
+  if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === "function" && document.contains(state.lastFocusedEl)) {
+    state.lastFocusedEl.focus();
+  }
+  state.lastFocusedEl = null;
+}
+
+els.btnDrawer.addEventListener("click", openDrawer);
+els.btnCloseDrawer.addEventListener("click", closeDrawer);
 els.drawerBackdrop.addEventListener("click", (e) => {
-  if (e.target === els.drawerBackdrop) els.drawerBackdrop.classList.add("hidden");
+  if (e.target === els.drawerBackdrop) closeDrawer();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (els.drawerBackdrop.classList.contains("hidden")) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeDrawer();
+    return;
+  }
+  if (e.key === "Tab") {
+    const focusables = Array.from(
+      els.drawerBackdrop.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 });
 
 document.getElementById("act-reopen").addEventListener("click", () => {
@@ -1301,7 +1640,7 @@ document.getElementById("act-reopen").addEventListener("click", () => {
 });
 
 els.hubBtnAudit.addEventListener("click", () =>
-  runHubEndpoint("/api/audit", { fix: true, dryRun: false }, "Running config audit and auto-fix...")
+  runHubEndpoint("/api/audit", { fix: true, dryRun: false }, "Running config audit and auto-fix...", { id: "all", action: "audit" })
 );
 
 els.hubBtnExtras.addEventListener("click", () => {
@@ -1326,7 +1665,9 @@ els.hubBtnUpdateAll.addEventListener("click", () => {
     .filter((h) => h.installed)
     .map((h) => h.id);
   if (installedIDs.length === 0) return;
-  runHubEndpoint("/api/update", { harnesses: installedIDs, dryRun: false }, `Updating ${installedIDs.join(", ")}...`);
+  runHubEndpoint("/api/update", { harnesses: installedIDs, dryRun: false }, `Updating ${installedIDs.join(", ")}...`, { id: "all", action: "update-all" });
 });
+
+els.btnBootRetry.addEventListener("click", () => fetchState());
 
 fetchState();

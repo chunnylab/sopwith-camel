@@ -123,70 +123,18 @@ code {
   letter-spacing: -0.02em;
 }
 
-/* Stepper */
-.stepper {
+/* Progress indicator */
+.progress-wrap {
+  background: #fcfbf9;
+}
+
+.progress-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  padding: 6px 26px;
 }
 
-.step-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 0.82rem;
-  font-weight: 550;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.step-pill:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-.step-pill.is-active {
-  background: var(--primary);
-  color: #ffffff;
-}
-
-.step-pill.is-done {
-  color: var(--ok);
-}
-
-.step-num {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  background: rgba(24, 24, 27, 0.08);
-  font-variant-numeric: tabular-nums;
-}
-
-.step-pill.is-active .step-num {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.step-pill.is-done .step-num {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-
-.step-sep {
-  width: 14px;
-  height: 1px;
-  background: var(--border-strong);
-}
-
-/* Progress indicator */
 .step-indicator {
   font-size: 0.82rem;
   font-weight: 600;
@@ -204,6 +152,45 @@ code {
   height: 100%;
   background: var(--primary);
   transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Boot screen */
+.boot-screen {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.boot-label {
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+}
+
+.boot-error {
+  border: 1px solid rgba(185, 28, 28, 0.28);
+  background: var(--err-bg);
+  color: var(--ink);
+  border-radius: var(--radius-card);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.boot-error strong {
+  color: var(--err);
+  font-size: 0.96rem;
+}
+
+.boot-error p {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
 }
 
 /* Welcome Screen */
@@ -281,34 +268,6 @@ code {
   margin: 0;
   font-size: 0.84rem;
   line-height: 1.48;
-}
-
-.welcome-checklist {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.welcome-item {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  font-size: 0.88rem;
-  color: var(--ink-muted);
-}
-
-.welcome-num {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--surface-hover);
-  color: var(--ink);
-  font-size: 0.75rem;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 .feedback-card {
@@ -1346,6 +1305,21 @@ code {
   cursor: not-allowed;
 }
 
+.btn.is-loading:disabled {
+  opacity: 0.85;
+  cursor: progress;
+}
+
+.btn-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 999px;
+  animation: spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
 .btn-primary {
   background: var(--primary);
   color: #ffffff;
@@ -1555,7 +1529,7 @@ code {
 
 .hub-header p {
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 0.9rem;
 }
 
@@ -1579,13 +1553,13 @@ code {
   border-radius: 10px;
   background: var(--surface-subtle, #f8fafc);
   font-size: 0.84rem;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .hub-stat strong {
   display: block;
   font-size: 1rem;
-  color: var(--text);
+  color: var(--ink);
   margin-top: 2px;
 }
 
@@ -1646,17 +1620,17 @@ code {
 
 .hub-row-sub {
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .hub-badge {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: #f8fafc;
-  color: var(--muted);
+  color: var(--ink-muted);
 }
 
 .hub-badge.is-yolo {
@@ -1705,7 +1679,7 @@ code {
   border-radius: 999px;
   border: 1px solid var(--border);
   background: #ffffff;
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 0.82rem;
   font-weight: 600;
   text-decoration: none;
@@ -1713,8 +1687,8 @@ code {
 }
 
 .author-link:hover {
-  color: var(--text);
-  border-color: var(--text);
+  color: var(--ink);
+  border-color: var(--ink);
   background: #f8fafc;
 }
 
@@ -1737,50 +1711,55 @@ code {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 19px;
-  height: 19px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   border: 1px solid #cbd5e1;
   background: #f8fafc;
   color: #475569;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  cursor: help;
+  cursor: pointer;
   padding: 0;
   flex-shrink: 0;
 }
 
+.info-tip::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
 .info-tip:hover,
-.info-tip:focus-visible {
+.info-tip.is-open {
   border-color: var(--primary);
   color: var(--primary);
   background: #ffffff;
-  outline: none;
 }
 
-.info-tip-pop {
-  display: none;
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(-50%);
-  width: 280px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #0f172a;
-  color: #f8fafc;
-  font-size: 0.78rem;
-  font-weight: 450;
-  line-height: 1.45;
-  text-align: left;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
-  z-index: 40;
-  pointer-events: none;
+.info-note {
+  margin: 8px 0 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.48;
 }
 
-.info-tip:hover .info-tip-pop,
-.info-tip:focus-visible .info-tip-pop {
-  display: block;
+.role-card:focus-visible,
+.rigor-card:focus-visible,
+.agent-tile:focus-visible,
+.yn-btn:focus-visible,
+.smart-chip:focus-visible,
+.link-btn:focus-visible,
+.icon-close:focus-visible,
+.author-link:focus-visible,
+.info-tip:focus-visible,
+.mode-card:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* Step 6 Harnesses-Only Toggle */
@@ -1804,17 +1783,127 @@ code {
 .harnesses-only-box strong {
   display: block;
   font-size: 0.88rem;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .harnesses-only-box span {
   display: block;
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--ink-muted);
   margin-top: 2px;
 }
 
 .queue-state.is-wait {
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: 0.8rem;
+}
+
+.hub-confirm-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.backup-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.summary-chip-toggle {
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.summary-chip-toggle:not(.is-active) {
+  opacity: 0.65;
+}
+
+.summary-chip-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.extras-search-row {
+  margin-bottom: 10px;
+}
+
+.install-hint {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  margin-right: 4px;
+}
+
+.drawer-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.diag-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diag-log-row {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: #f8fafc;
+  font-size: 0.78rem;
+}
+
+.diag-log-row.is-error {
+  border-color: rgba(185, 28, 28, 0.28);
+  background: var(--err-bg);
+}
+
+.diag-log-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diag-log-status {
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.diag-log-row.is-error .diag-log-status {
+  color: var(--err);
+}
+
+.diag-log-meta {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  margin-top: 2px;
+}
+
+.diag-log-detail {
+  margin-top: 4px;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill,
+  .btn,
+  .role-card,
+  .rigor-card,
+  .agent-tile,
+  .mode-card,
+  .yn-btn,
+  .smart-chip {
+    transition: none;
+  }
+
+  .spinner,
+  .btn-spinner {
+    animation-duration: 3s;
+  }
 }

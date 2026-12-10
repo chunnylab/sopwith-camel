@@ -2,3 +2,5 @@
 /crewfitter
 *.exe
 *.out
+.playwright-mcp/
+.impeccable/shots/
