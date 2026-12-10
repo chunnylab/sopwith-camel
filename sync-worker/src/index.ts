@@ -102,7 +102,8 @@ async function handleSnapshot(req: Request, env: Env, lic: License): Promise<Res
 	}
 	if (req.method !== 'PUT') return err(405, 'method not allowed');
 
-	const base = Number(req.headers.get('x-base-revision'));
+	const baseHeader = req.headers.get('x-base-revision');
+	const base = baseHeader === null ? NaN : Number(baseHeader);
 	if (!Number.isInteger(base) || base < 0) return err(400, 'X-Base-Revision header required');
 
 	const raw = await req.text();
@@ -213,7 +214,10 @@ const page = (title: string, bodyHtml: string): Response =>
 // Shown once after checkout; the key is deleted from the server as soon as it is displayed.
 async function handleWelcome(url: URL, env: Env): Promise<Response> {
 	const sid = url.searchParams.get('session_id') ?? '';
-	if (!/^cs_[A-Za-z0-9_]+$/.test(sid)) return page('Sopwith Camel', '<h1>Invalid link</h1>');
+	if (!/^cs_[A-Za-z0-9_]+$/.test(sid)) {
+		const bad = page('Sopwith Camel', '<h1>Invalid link</h1>');
+		return new Response(bad.body, { status: 400, headers: bad.headers });
+	}
 	const row = await env.DB.prepare('SELECT license_key FROM pending_keys WHERE session_id = ?')
 		.bind(sid)
 		.first<{ license_key: string }>();
