@@ -79,7 +79,6 @@ func TestInstallRejectsUnknownHarnessID(t *testing.T) {
 	}
 }
 
-
 func TestUpdateAndUninstallOfficialCommands(t *testing.T) {
 	home := t.TempDir()
 	cat, err := registry.LoadDefault()

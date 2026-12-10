@@ -9,6 +9,8 @@ Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a
 - Headless CLI commands (`list`, `scan`, `doctor`, `install`, `update`, `unregister`, `uninstall`, `sync`, `audit`, `rollback`, `version`)
 - Automatic config snapshots in `~/.sopwith-camel/backups/` and diagnostic logs in `~/.sopwith-camel/logs/events.jsonl`
 - Verified on Linux (Ubuntu, Fedora, Debian with Go 1.22+), WSL2, and native Windows
+- **Shipped (CLI)**: `autoupdate` (on-demand and scheduled) and `setup` (Setup Sync client and self-hostable server with encrypted snapshots and license keys)
+- **Still needed before selling**: hosted server with HTTPS, payment webhook that issues license keys, Web GUI screens for both features, vendor security advisory feed for patch alerts
 
 ## v0.2.x - Interactive CLI / TUI Installer
 

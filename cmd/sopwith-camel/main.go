@@ -94,6 +94,10 @@ func run(args []string) error {
 		return runAudit(rest, auditEng)
 	case "rollback":
 		return runRollback(rest, store)
+	case "autoupdate":
+		return runAutoUpdate(rest, homeDir, cat, doc, inst)
+	case "setup":
+		return runSetup(rest, homeDir, cat, doc, inst, syncEng)
 	case "version":
 		fmt.Printf("sopwith-camel v%s (web)\n", version)
 		return nil
@@ -420,5 +424,8 @@ Usage:
   sopwith-camel sync [--dry-run] --to claude,agy [--pack frontend-pack] [--addon aws-mcp]
   sopwith-camel audit [--fix] [--dry-run]          Check and auto-fix config bloat or broken symlinks
   sopwith-camel rollback [snapshot-id]             List or restore config backups
+  sopwith-camel autoupdate run|enable|disable|status   Update all installed agents (scheduled or on demand)
+  sopwith-camel setup login|status|push|pull       Setup Sync: carry your agents, MCP and skills across machines
+  sopwith-camel setup serve|license                Run or administer a Setup Sync server
 `)
 }

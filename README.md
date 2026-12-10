@@ -127,6 +127,54 @@ Sopwith Camel manages installation, permission configuration, MCP/skill syncing,
 - **Separate shared memory (opt-in):** Enabling `memory-mcp` configures the official `@modelcontextprotocol/server-memory` server to share facts across harnesses via `~/.agents/memory.jsonl` on demand, leaving native session histories isolated per tool.
 - **Reversible config-only backups:** Snapshots in `~/.sopwith-camel/backups/` cover only edited config files and shell profiles, never runtime session data.
 
+## Auto-Update and Setup Sync
+
+Both features are CLI-first and ship in the same binary.
+
+### Auto-Update
+
+Updates every installed agent through its official update command, then records before and after versions in `~/.sopwith-camel/autoupdate.json`. One failing agent never blocks the others.
+
+```bash
+./sopwith-camel autoupdate run --dry-run   # preview
+./sopwith-camel autoupdate run             # update now
+./sopwith-camel autoupdate enable          # daily at 04:00 (cron on Linux/macOS, Task Scheduler on Windows)
+./sopwith-camel autoupdate enable --hours 6
+./sopwith-camel autoupdate status
+./sopwith-camel autoupdate disable
+```
+
+### Setup Sync
+
+Setup Sync carries your agent list, permission modes, MCP add-ons, and skills to a new machine. It never uploads project files, chat history, or credentials, and it does not need Git.
+
+```bash
+# Machine A
+./sopwith-camel setup login <license-key>
+./sopwith-camel setup push
+
+# Machine B (fresh PC, WSL2, or server)
+./sopwith-camel setup login <license-key>
+./sopwith-camel setup pull --dry-run
+./sopwith-camel setup pull
+```
+
+- **Zero-knowledge**: the snapshot is encrypted on your machine with AES-256-GCM, using a key derived from your passphrase with PBKDF2-SHA256 (600,000 iterations). The server stores ciphertext only. If you lose the passphrase, the snapshot cannot be recovered.
+- **No silent overwrites**: if another machine pushed since your last sync, `setup push` stops and asks you to `setup pull` first (or use `--force`).
+- **Passphrase input**: set `SOPWITH_PASSPHRASE` for scripts, otherwise you are prompted.
+
+### Running your own Setup Sync server
+
+The server is part of the same binary and stores licenses (hashed) and encrypted snapshots on disk.
+
+```bash
+./sopwith-camel setup license --data ./setup-sync-data --days 365 --note "customer@example.com"
+./sopwith-camel setup serve --data ./setup-sync-data --port 4343
+./sopwith-camel setup login --server http://<server>:4343 <license-key>
+```
+
+Put the server behind HTTPS (for example Caddy or a Cloudflare Tunnel) before exposing it to the internet.
+
 ## Roadmap
 
 See [ROADMAP.md](ROADMAP.md) for the release plan covering the Web GUI (`v0.1.0`), the Interactive CLI/TUI installer (`v0.2.x`), the compiled PC desktop app (`v0.3.x`), and the optional $3/year Supporter plan.
