@@ -373,6 +373,8 @@ async function handleCheckout(req: Request, env: Env): Promise<Response> {
 		'line_items[0][price]': priceId,
 		'line_items[0][quantity]': '1',
 		'subscription_data[trial_period_days]': '7',
+		'custom_text[submit][message]':
+			'Cancel anytime in Customer Portal. Cancel during the 7-day trial to pay $0 and keep access until day 7.',
 		success_url: 'https://sopwith.chunnylab.com/welcome?session_id={CHECKOUT_SESSION_ID}',
 		cancel_url: 'https://sopwith.chunnylab.com/',
 	});
