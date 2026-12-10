@@ -340,57 +340,24 @@ function handleLanding(req: Request): Response {
 		return json({ service: 'sopwith-camel-sync', ok: true });
 	}
 	return page(
-		'Sopwith Camel — Open-Source AI Agent Hub & Optional Plus Sync',
+		'Sopwith Camel — Open-Source AI Agent Hub & Setup Sync',
 		`<h1>Open-source setup for your AI coding agents.</h1>` +
-			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Free and open source under MIT. Optional Plus adds hosted Setup Sync and helps support development.</p>` +
+			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Free and open source under MIT.</p>` +
 			`<div class="hero-actions">` +
-			`<a class="btn btn-primary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Open Source</a>` +
+			`<a class="btn btn-primary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
+			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Guide</a>` +
 			`<a class="btn btn-secondary" href="/portal">Customer Portal</a>` +
-			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
-			`</div>` +
-			`<div class="bill-toggle" role="group" aria-label="Supporter billing cycle">` +
-			`<button type="button" class="bill-btn" id="bill-q" data-plan="quarterly">3 Months</button>` +
-			`<button type="button" class="bill-btn is-active" id="bill-y" data-plan="yearly">Yearly</button>` +
-			`</div>` +
-			`<div class="grid-2">` +
-			`<div class="card"><h2>Open Source</h2><div class="price-row"><span class="price-big">$0</span><span class="price-sub">MIT · free forever</span></div>` +
-			`<p class="muted">The complete installer, Web GUI Hub, Autopilot config, backups, and local Auto-Update.</p>` +
-			`<ul class="ul-clean">` +
-			`<li><span class="ck">✓</span>Install, update &amp; uninstall Tier 1 CLIs</li>` +
-			`<li><span class="ck">✓</span>Autopilot (yolo) &amp; Safe config + PATH shims</li>` +
-			`<li><span class="ck">✓</span>Automatic config backups &amp; diagnostic logs</li>` +
-			`<li><span class="ck">✓</span>Local Auto-Update &amp; MCP/skills sync</li>` +
-			`<li><span class="ck">✓</span>Full source code on GitHub</li>` +
-			`</ul><a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Get Started Free</a></div>` +
-			`<div class="card"><h2>Optional Plus</h2>` +
-			`<div class="price-row"><span class="price-big" id="pro-price">$0.42</span><span class="price-sub">/ mo</span></div>` +
-			`<p class="muted" id="pro-bill-note">Billed <strong>$5/year</strong> · Optional 7-day trial · Cancel anytime. Helps cover sync hosting and support development.</p>` +
-			`<ul class="ul-clean">` +
-			`<li><span class="ck">✓</span>Everything in Open Source</li>` +
-			`<li><span class="ck">✓</span>Hosted zero-knowledge Setup Sync across machines</li>` +
-			`<li><span class="ck">✓</span>Customer Portal &amp; instant key rotation</li>` +
-			`<li><span class="ck">✓</span>Supports ongoing maintenance &amp; new CLIs</li>` +
-			`</ul><a class="btn btn-secondary" id="pro-cta" href="/checkout?plan=yearly">Support with Plus ($5/yr)</a></div>` +
 			`</div>` +
 			`<div class="trust-grid">` +
-			`<div class="trust-item"><h3>Open Source First</h3><p class="muted">Every local feature works without an account or license key. Plus only unlocks hosted cross-machine sync.</p></div>` +
-			`<div class="trust-item"><h3>Zero-Knowledge Sync</h3><p class="muted">Snapshots are encrypted on your machine with PBKDF2-SHA256 + AES-256-GCM before upload. We never see your keys or configs.</p></div>` +
-			`<div class="trust-item"><h3>Low-Pressure Trial</h3><p class="muted">Includes a 7-day trial. If you cancel before day 7, you pay $0 and keep access until the trial ends.</p></div>` +
+			`<div class="trust-item"><h3>Open Source First</h3><p class="muted">Every local feature (installer, Autopilot config, backups, MCP/skills sync, local Auto-Update) works without an account or key.</p></div>` +
+			`<div class="trust-item"><h3>Zero-Knowledge Sync</h3><p class="muted">Optional Setup Sync snapshots are encrypted on your machine with PBKDF2-SHA256 + AES-256-GCM before upload.</p></div>` +
+			`<div class="trust-item"><h3>No Project Git Needed</h3><p class="muted">Setup Sync only carries your agent list, MCP plugins, skills, and permission modes. Your project code stays untouched.</p></div>` +
 			`</div>` +
+			`<div class="card"><h3>Using Setup Sync</h3><p class="muted">1. Run <code>sopwith-camel setup login &lt;key&gt;</code> · 2. Run <code>sopwith-camel setup push</code> on your main machine · 3. Run <code>sopwith-camel setup pull</code> on any new machine. You can also self-host the sync server with <code>sopwith-camel setup serve</code>.</p></div>` +
 			`<h2>FAQ</h2>` +
-			`<details><summary>Do I need Plus to use Sopwith Camel?</summary><p>No. Installing agents, Autopilot config, MCP/skills sync, backups, and local Auto-Update are completely free and open source.</p></details>` +
-			`<details><summary>What does Plus include?</summary><p>Hosted encrypted Setup Sync (<code>setup push</code> / <code>pull</code>) across PC, WSL2, macOS, and Linux, plus supporting the developer. $5/year ($0.42/mo) or $3 every 3 months ($1.00/mo).</p></details>` +
-			`<details><summary>How do the 7-day trial and cancellation work?</summary><p>You pay $0 at checkout. Cancel anytime from Customer Portal; your key stays valid until the end of the 7-day trial or current billing period.</p></details>` +
+			`<details><summary>Do I need a key to use Sopwith Camel?</summary><p>No. Installing agents, Autopilot config, MCP/skills sync, backups, and local Auto-Update are completely free and open source.</p></details>` +
 			`<details><summary>Does Setup Sync upload my project files or chat history?</summary><p>No. It only snapshots installed agent IDs, Autopilot/Safe mode, MCP add-ons, and skill IDs.</p></details>` +
-			`<script>` +
-			`(function(){var q=document.getElementById('bill-q'),y=document.getElementById('bill-y'),p=document.getElementById('pro-price'),n=document.getElementById('pro-bill-note'),c=document.getElementById('pro-cta');` +
-			`function set(plan){var isY=plan==='yearly';q.classList.toggle('is-active',!isY);y.classList.toggle('is-active',isY);` +
-			`p.textContent=isY?'$0.42':'$1.00';` +
-			`n.innerHTML=isY?'Billed <strong>$5/year</strong> · Optional 7-day trial · Cancel anytime. Helps cover sync hosting and support development.':'Billed <strong>$3 every 3 months</strong> · Optional 7-day trial · Cancel anytime. Helps cover sync hosting and support development.';` +
-			`c.textContent=isY?'Support with Plus ($5/yr)':'Support with Plus ($3/3 mo)';` +
-			`c.href='/checkout?plan='+plan;}` +
-			`q.addEventListener('click',function(){set('quarterly')});y.addEventListener('click',function(){set('yearly')});})();` +
-			`</script>`,
+			`<details><summary>Optional: Hosted Setup Sync &amp; Developer Support</summary><p>If you prefer hosted Setup Sync at <code>sopwith.chunnylab.com/sync</code> instead of self-hosting and want to support ongoing development, an optional Plus supporter key is available (<a href="/checkout?plan=yearly">$5/year</a> or <a href="/checkout?plan=quarterly">$3 every 3 months</a>, 7-day trial, cancel anytime in <a href="/portal">Customer Portal</a>).</p></details>`,
 		'home',
 	);
 }
