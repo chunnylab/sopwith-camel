@@ -79,6 +79,107 @@
             </div>
             <div class="hub-list" id="hub-available-list"></div>
           </div>
+
+          <div class="hub-section" id="hub-pro-section">
+            <div class="hub-section-head">
+              <div>
+                <h2>Auto-Update &amp; Setup Sync</h2>
+                <p class="hub-section-sub">Keep agents updated automatically and carry your agents, MCPs, and skills across machines.</p>
+              </div>
+            </div>
+            <div class="pro-grid">
+              <div class="pro-card" id="hub-autoupdate-card">
+                <div class="pro-card-head">
+                  <strong>Auto-Update</strong>
+                  <span class="pro-badge" id="au-badge">Checking...</span>
+                </div>
+                <p class="pro-meta" id="au-meta">Loading schedule and update history...</p>
+                <div class="pro-actions">
+                  <button type="button" class="btn btn-primary btn-sm" id="au-btn-run">Run Update Now</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="au-btn-toggle">Enable Daily</button>
+                </div>
+              </div>
+
+              <div class="pro-card" id="hub-setupsync-card">
+                <div class="pro-card-head">
+                  <strong>Setup Sync</strong>
+                  <span class="pro-badge" id="ss-badge">Checking...</span>
+                </div>
+                <p class="pro-meta" id="ss-meta">Encrypted snapshot stored at sopwith.chunnylab.com/sync</p>
+                <div class="pro-form" id="ss-login-form">
+                  <input type="text" id="ss-license-input" class="pro-input" placeholder="Paste license key (sc_...)" autocomplete="off" />
+                  <button type="button" class="btn btn-primary btn-sm" id="ss-btn-login">Sign in</button>
+                </div>
+                <div class="pro-form hidden" id="ss-sync-form">
+                  <input type="password" id="ss-pass-input" class="pro-input" placeholder="Sync passphrase (never leaves this machine)" autocomplete="off" />
+                  <div class="pro-actions">
+                    <button type="button" class="btn btn-primary btn-sm" id="ss-btn-push">Push Setup</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="ss-btn-pull">Pull Setup</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="ss-btn-pull-dry">Dry-Run Pull</button>
+                    <a class="btn btn-secondary btn-sm" href="https://sopwith.chunnylab.com/portal" target="_blank" rel="noopener noreferrer">Portal</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hub-section" id="hub-plans-section">
+            <div class="hub-section-head">
+              <div>
+                <h2>Free vs Pro</h2>
+                <p class="hub-section-sub">Core installer is free forever. Try Pro free for 1 week, then $3 first year and $10/year after.</p>
+              </div>
+              <a class="btn btn-primary btn-sm" id="plan-trial-cta" href="https://sopwith.chunnylab.com/checkout" target="_blank" rel="noopener noreferrer">Try free for 1 week</a>
+            </div>
+            <div class="plan-table-wrap">
+              <table class="plan-table">
+                <thead>
+                  <tr>
+                    <th>Feature</th>
+                    <th>Free <span class="plan-price">$0 forever</span></th>
+                    <th class="plan-pro-col">Pro <span class="plan-price">Try free for 1 week · $3 first year, then $10/yr</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Install, update &amp; uninstall Tier 1 CLIs</td>
+                    <td>Included</td>
+                    <td class="plan-pro-col">Included</td>
+                  </tr>
+                  <tr>
+                    <td>Autopilot (<code>yolo</code>) &amp; Safe config + PATH shims</td>
+                    <td>Included</td>
+                    <td class="plan-pro-col">Included</td>
+                  </tr>
+                  <tr>
+                    <td>Automatic config backups &amp; diagnostic logs</td>
+                    <td>Included</td>
+                    <td class="plan-pro-col">Included</td>
+                  </tr>
+                  <tr>
+                    <td>Manual MCP &amp; workflow skills sync + config audit</td>
+                    <td>Included</td>
+                    <td class="plan-pro-col">Included</td>
+                  </tr>
+                  <tr>
+                    <td>Scheduled background Auto-Update (daily/hourly)</td>
+                    <td class="plan-muted">Manual only</td>
+                    <td class="plan-pro-col"><strong>Included</strong></td>
+                  </tr>
+                  <tr>
+                    <td>Encrypted Setup Sync across machines (zero-knowledge)</td>
+                    <td class="plan-muted">Not included</td>
+                    <td class="plan-pro-col"><strong>Included</strong></td>
+                  </tr>
+                  <tr>
+                    <td>Customer Portal &amp; license key recovery</td>
+                    <td class="plan-muted">Not included</td>
+                    <td class="plan-pro-col"><strong>Included</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- STEP 1: WELCOME -->

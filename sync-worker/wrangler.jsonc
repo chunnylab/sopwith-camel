@@ -3,6 +3,10 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "routes": [{ "pattern": "sopwith.chunnylab.com", "custom_domain": true }],
+  "vars": {
+    "STRIPE_PRICE_ID": "price_1UlASu75OJTbVgDagYXTmfeR",
+    "STRIPE_COUPON_ID": "F57uZfGy"
+  },
   "d1_databases": [
     {
       "binding": "DB",

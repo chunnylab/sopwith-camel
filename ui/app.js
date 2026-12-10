@@ -340,6 +340,7 @@ async function fetchState() {
       }
     }
     renderAll();
+    fetchProState();
   } catch (err) {
     state.bootLoading = false;
     state.bootError = err.message || "Connection failed";
@@ -1673,5 +1674,128 @@ els.hubBtnUpdateAll.addEventListener("click", () => {
 });
 
 els.btnBootRetry.addEventListener("click", () => fetchState());
+
+const proState = {
+  autoUpdate: null,
+  setupSync: null,
+  busy: false,
+};
+
+async function fetchProState() {
+  try {
+    const [auRes, ssRes] = await Promise.all([fetch("/api/autoupdate"), fetch("/api/setup-sync")]);
+    if (auRes.ok) proState.autoUpdate = await auRes.json();
+    if (ssRes.ok) proState.setupSync = await ssRes.json();
+    renderProSection();
+  } catch {
+    // Non-fatal; hub remains usable without Pro status.
+  }
+}
+
+function renderProSection() {
+  const auBadge = document.getElementById("au-badge");
+  const auMeta = document.getElementById("au-meta");
+  const auBtnToggle = document.getElementById("au-btn-toggle");
+  const auBtnRun = document.getElementById("au-btn-run");
+  if (auBadge && proState.autoUpdate) {
+    const on = Boolean(proState.autoUpdate.scheduled);
+    auBadge.textContent = on ? "Daily Active" : "Off";
+    auBadge.classList.toggle("is-active", on);
+    auBtnToggle.textContent = on ? "Disable Schedule" : "Enable Daily";
+    const hist = Array.isArray(proState.autoUpdate.history) ? proState.autoUpdate.history : [];
+    if (hist.length === 0) {
+      auMeta.textContent = "No auto-update runs recorded yet.";
+    } else {
+      const last = hist[hist.length - 1];
+      const when = last.at ? new Date(last.at).toLocaleString() : "recent";
+      const count = Array.isArray(last.entries) ? last.entries.length : 0;
+      auMeta.textContent = `Last run: ${when} (${count} agent(s)).`;
+    }
+  }
+  if (auBtnRun) auBtnRun.disabled = proState.busy;
+  if (auBtnToggle) auBtnToggle.disabled = proState.busy;
+
+  const ssBadge = document.getElementById("ss-badge");
+  const ssMeta = document.getElementById("ss-meta");
+  const ssLoginForm = document.getElementById("ss-login-form");
+  const ssSyncForm = document.getElementById("ss-sync-form");
+  if (ssBadge && proState.setupSync) {
+    const ss = proState.setupSync;
+    if (ss.signedIn && !ss.licenseError) {
+      ssBadge.textContent = ss.active ? "Active" : "Signed in";
+      ssBadge.classList.toggle("is-active", Boolean(ss.active));
+      const exp = ss.expiresAt ? new Date(ss.expiresAt).toLocaleDateString() : "unknown";
+      ssMeta.textContent = `Valid until ${exp} · Revision ${ss.lastRevision || 0} (${ss.server})`;
+      ssLoginForm.classList.add("hidden");
+      ssSyncForm.classList.remove("hidden");
+    } else if (ss.signedIn && ss.licenseError) {
+      ssBadge.textContent = "Check License";
+      ssBadge.classList.remove("is-active");
+      ssMeta.textContent = ss.licenseError;
+      ssLoginForm.classList.remove("hidden");
+      ssSyncForm.classList.add("hidden");
+    } else {
+      ssBadge.textContent = "Not signed in";
+      ssBadge.classList.remove("is-active");
+      ssMeta.textContent = `Encrypted snapshot stored at ${ss.server || "sopwith.chunnylab.com/sync"}`;
+      ssLoginForm.classList.remove("hidden");
+      ssSyncForm.classList.add("hidden");
+    }
+  }
+}
+
+async function postProAction(endpoint, payload, workingMsg) {
+  proState.busy = true;
+  renderProSection();
+  els.hubLog.classList.remove("hidden");
+  els.hubLog.textContent = workingMsg;
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    els.hubLog.textContent = JSON.stringify(data, null, 2);
+    await fetchProState();
+    await fetchState();
+  } catch (err) {
+    els.hubLog.textContent = `Error: ${err.message || err}`;
+  } finally {
+    proState.busy = false;
+    renderProSection();
+  }
+}
+
+document.getElementById("au-btn-run")?.addEventListener("click", () => {
+  postProAction("/api/autoupdate", { action: "run", dryRun: false }, "Running Auto-Update across installed agents...");
+});
+
+document.getElementById("au-btn-toggle")?.addEventListener("click", () => {
+  const on = Boolean(proState.autoUpdate && proState.autoUpdate.scheduled);
+  postProAction("/api/autoupdate", { action: on ? "disable" : "enable", hours: 24 }, on ? "Disabling Auto-Update schedule..." : "Enabling daily Auto-Update...");
+});
+
+document.getElementById("ss-btn-login")?.addEventListener("click", () => {
+  const key = (document.getElementById("ss-license-input")?.value || "").trim();
+  if (!key) return;
+  postProAction("/api/setup-sync", { action: "login", licenseKey: key }, "Signing in to Setup Sync...");
+});
+
+document.getElementById("ss-btn-push")?.addEventListener("click", () => {
+  const passphrase = document.getElementById("ss-pass-input")?.value || "";
+  postProAction("/api/setup-sync", { action: "push", passphrase }, "Encrypting and pushing setup snapshot...");
+});
+
+document.getElementById("ss-btn-pull")?.addEventListener("click", () => {
+  const passphrase = document.getElementById("ss-pass-input")?.value || "";
+  postProAction("/api/setup-sync", { action: "pull", passphrase, dryRun: false }, "Pulling and restoring setup snapshot...");
+});
+
+document.getElementById("ss-btn-pull-dry")?.addEventListener("click", () => {
+  const passphrase = document.getElementById("ss-pass-input")?.value || "";
+  postProAction("/api/setup-sync", { action: "pull", passphrase, dryRun: true }, "Previewing Setup Sync restore (dry-run)...");
+});
 
 fetchState();

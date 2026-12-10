@@ -1901,6 +1901,128 @@ code {
   word-break: break-word;
 }
 
+/* Auto-Update, Setup Sync & Plan Comparison */
+.hub-section-sub {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
+.pro-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.pro-card {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e5e0d8);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pro-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pro-badge {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f2efe9;
+  color: var(--ink-soft);
+  border: 1px solid var(--border, #e5e0d8);
+}
+
+.pro-badge.is-active {
+  background: #e7f6ec;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.pro-meta {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.pro-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pro-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #e5e0d8);
+  background: #fcfbf9;
+  color: var(--ink);
+  font-size: 0.84rem;
+}
+
+.pro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plan-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border, #e5e0d8);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+.plan-table th,
+.plan-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border, #e5e0d8);
+}
+
+.plan-table tr:last-child td {
+  border-bottom: none;
+}
+
+.plan-table th {
+  background: #fcfbf9;
+  font-weight: 700;
+  vertical-align: top;
+}
+
+.plan-price {
+  display: block;
+  font-weight: 500;
+  font-size: 0.76rem;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+.plan-pro-col {
+  background: rgba(217, 119, 6, 0.04);
+}
+
+.plan-muted {
+  color: var(--ink-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .progress-fill,
   .btn,

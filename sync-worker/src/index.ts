@@ -13,11 +13,17 @@ interface D1PreparedStatement {
 }
 interface D1Database {
 	prepare(query: string): D1PreparedStatement;
+	batch(statements: D1PreparedStatement[]): Promise<D1Result[]>;
 }
 
 interface Env {
 	DB: D1Database;
 	STRIPE_WEBHOOK_SECRET?: string;
+	STRIPE_SECRET_KEY?: string;
+	STRIPE_PRICE_ID?: string;
+	STRIPE_COUPON_ID?: string;
+	RESEND_API_KEY?: string;
+	EMAIL_FROM?: string;
 	ADMIN_TOKEN?: string;
 }
 
@@ -188,11 +194,15 @@ async function handleStripe(req: Request, env: Env): Promise<Response> {
 	if (event.type === 'checkout.session.completed' && obj.payment_status !== 'unpaid') {
 		const key = newLicenseKey();
 		const subscription: string | null = obj.subscription ?? null;
+		const email: string | null = obj.customer_details?.email ?? null;
 		const expires = Date.now() + (365 + GRACE_DAYS) * DAY_MS;
-		await insertLicense(env, key, expires, obj.customer_details?.email ?? null, subscription);
+		await insertLicense(env, key, expires, email, subscription);
 		await env.DB.prepare('INSERT INTO pending_keys (session_id, license_key, created_at) VALUES (?, ?, ?)')
 			.bind(obj.id, key, Date.now())
 			.run();
+		if (email && env.RESEND_API_KEY) {
+			await sendLicenseEmail(env, email, key, expires);
+		}
 	} else if (event.type === 'invoice.paid' && obj.subscription && obj.billing_reason !== 'subscription_create') {
 		const periodEnd: number | undefined = obj.lines?.data?.[0]?.period?.end;
 		if (periodEnd) {
@@ -204,12 +214,160 @@ async function handleStripe(req: Request, env: Env): Promise<Response> {
 	return json({ received: true });
 }
 
+async function sendLicenseEmail(env: Env, to: string, key: string, expiresAt: number): Promise<void> {
+	if (!env.RESEND_API_KEY) return;
+	const from = env.EMAIL_FROM || 'Sopwith Camel <noreply@chunnylab.com>';
+	const exp = new Date(expiresAt).toISOString().slice(0, 10);
+	await fetch('https://api.resend.com/emails', {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${env.RESEND_API_KEY}`,
+			'content-type': 'application/json',
+		},
+		body: JSON.stringify({
+			from,
+			to: [to],
+			subject: 'Your Sopwith Camel Pro License Key',
+			text:
+				`Thank you for supporting Sopwith Camel!\n\n` +
+				`License key: ${key}\nValid until: ${exp}\n\n` +
+				`Sign in on your machine:\n  sopwith-camel setup login ${key}\n\n` +
+				`Manage your license anytime at:\n  https://sopwith.chunnylab.com/portal\n`,
+		}),
+	}).catch((e) => console.error('email send failed', e));
+}
+
 const page = (title: string, bodyHtml: string): Response =>
 	new Response(
 		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>` +
-			`<style>body{font:16px/1.5 system-ui;max-width:34rem;margin:4rem auto;padding:0 1rem}code{background:#f2efe9;padding:.4rem .6rem;border-radius:6px;display:block;word-break:break-all}</style>${bodyHtml}`,
+			`<style>` +
+			`body{font:16px/1.55 system-ui,-apple-system,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1.25rem;color:#1f1d1a;background:#fcfbf9}` +
+			`h1,h2{letter-spacing:-.02em}code{background:#f2efe9;padding:.45rem .7rem;border-radius:8px;display:block;word-break:break-all;font-size:.9rem}` +
+			`.card{background:#fff;border:1px solid #e5e0d8;border-radius:14px;padding:1.25rem;margin:1rem 0}` +
+			`.btn{display:inline-block;padding:.6rem 1rem;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid #e5e0d8;cursor:pointer;font-size:.92rem}` +
+			`.btn-primary{background:#d97706;color:#fff;border-color:#d97706}.btn-secondary{background:#fff;color:#1f1d1a}` +
+			`input{width:100%;box-sizing:border-box;padding:.6rem .75rem;border:1px solid #e5e0d8;border-radius:10px;font-size:.95rem;margin:.5rem 0}` +
+			`table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e0d8;border-radius:12px;overflow:hidden;font-size:.92rem}` +
+			`th,td{padding:.65rem .85rem;border-bottom:1px solid #e5e0d8;text-align:left}th{background:#f7f4ee}` +
+			`.muted{color:#6b655d;font-size:.9rem}` +
+			`</style>${bodyHtml}`,
 		{ headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
 	);
+
+function handleLanding(req: Request): Response {
+	if ((req.headers.get('accept') ?? '').includes('application/json')) {
+		return json({ service: 'sopwith-camel-sync', ok: true });
+	}
+	return page(
+		'Sopwith Camel Pro',
+		`<h1>Sopwith Camel</h1>` +
+			`<p class="muted">Autopilot-first hub for AI coding agent CLIs. Core installer is free forever.</p>` +
+			`<div class="card"><h2>Sopwith Camel Pro</h2>` +
+			`<p><strong>Try free for 1 week</strong>, then <strong>$3 first year</strong> and <strong>$10/year</strong> after.</p>` +
+			`<p><a class="btn btn-primary" href="/checkout">Start 7-day free trial</a> ` +
+			`<a class="btn btn-secondary" href="/portal">Customer Portal</a></p></div>` +
+			`<table><thead><tr><th>Feature</th><th>Free ($0)</th><th>Pro (Try free 1 week · $3 first yr, then $10/yr)</th></tr></thead><tbody>` +
+			`<tr><td>Install, update &amp; uninstall Tier 1 CLIs</td><td>Included</td><td>Included</td></tr>` +
+			`<tr><td>Autopilot &amp; Safe config + PATH shims</td><td>Included</td><td>Included</td></tr>` +
+			`<tr><td>Local config backups &amp; diagnostic logs</td><td>Included</td><td>Included</td></tr>` +
+			`<tr><td>Scheduled background Auto-Update</td><td class="muted">Manual only</td><td><strong>Included</strong></td></tr>` +
+			`<tr><td>Encrypted Setup Sync across machines</td><td class="muted">Not included</td><td><strong>Included</strong></td></tr>` +
+			`<tr><td>Customer Portal &amp; key recovery</td><td class="muted">Not included</td><td><strong>Included</strong></td></tr>` +
+			`</tbody></table>`,
+	);
+}
+
+async function handleCheckout(env: Env): Promise<Response> {
+	if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) {
+		return err(503, 'checkout not configured');
+	}
+	const form = new URLSearchParams({
+		mode: 'subscription',
+		'line_items[0][price]': env.STRIPE_PRICE_ID,
+		'line_items[0][quantity]': '1',
+		'subscription_data[trial_period_days]': '7',
+		success_url: 'https://sopwith.chunnylab.com/welcome?session_id={CHECKOUT_SESSION_ID}',
+		cancel_url: 'https://sopwith.chunnylab.com/',
+	});
+	if (env.STRIPE_COUPON_ID) {
+		form.set('discounts[0][coupon]', env.STRIPE_COUPON_ID);
+	}
+	const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+		method: 'POST',
+		headers: {
+			authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+			'content-type': 'application/x-www-form-urlencoded',
+		},
+		body: form.toString(),
+	});
+	const data = (await res.json()) as { url?: string; error?: { message?: string } };
+	if (!res.ok || !data.url) {
+		return err(502, data.error?.message ?? 'failed to create checkout session');
+	}
+	return Response.redirect(data.url, 303);
+}
+
+async function handlePortal(req: Request, env: Env): Promise<Response> {
+	if (req.method === 'GET') {
+		return page(
+			'Sopwith Camel — Customer Portal',
+			`<h1>Customer Portal</h1><p class="muted">Enter your license key to view your Sopwith Camel Pro product, sync revision, or rotate your key.</p>` +
+				`<form class="card" method="POST" action="/portal">` +
+				`<input type="password" name="key" placeholder="sc_..." required />` +
+				`<input type="hidden" name="action" value="view" />` +
+				`<button class="btn btn-primary" type="submit">Open My Products</button></form>` +
+				`<p class="muted"><a href="/">Back to plans</a></p>`,
+		);
+	}
+	if (req.method !== 'POST') return err(405, 'method not allowed');
+	const form = await req.formData();
+	const key = String(form.get('key') ?? '').trim();
+	const action = String(form.get('action') ?? 'view');
+	if (!key.startsWith('sc_')) {
+		return page('Customer Portal', `<h1>Invalid key</h1><p>License keys start with <code>sc_</code>.</p><p><a href="/portal">Try again</a></p>`);
+	}
+	const hash = await sha256Hex(key);
+	const lic = await env.DB.prepare('SELECT hash, expires_at, note, stripe_subscription FROM licenses WHERE hash = ?')
+		.bind(hash)
+		.first<{ hash: string; expires_at: number; note: string | null; stripe_subscription: string | null }>();
+	if (!lic) {
+		return page('Customer Portal', `<h1>License not found</h1><p>Please check your key or contact support.</p><p><a href="/portal">Try again</a></p>`);
+	}
+	if (action === 'rotate') {
+		const nextKey = newLicenseKey();
+		const nextHash = await sha256Hex(nextKey);
+		await env.DB.batch([
+			env.DB.prepare('UPDATE licenses SET hash = ? WHERE hash = ?').bind(nextHash, hash),
+			env.DB.prepare('UPDATE snapshots SET hash = ? WHERE hash = ?').bind(nextHash, hash),
+		]);
+		return page(
+			'Customer Portal — New License Key',
+			`<h1>New license key issued</h1><p>Your old key has been deactivated and your encrypted Setup Sync snapshots were preserved.</p>` +
+				`<code>${nextKey}</code><p>Run on your machines:</p><code>sopwith-camel setup login ${nextKey}</code>` +
+				`<p><a class="btn btn-secondary" href="/portal">Back to Portal</a></p>`,
+		);
+	}
+	const snap = await env.DB.prepare('SELECT revision, updated_at FROM snapshots WHERE hash = ?')
+		.bind(hash)
+		.first<{ revision: number; updated_at: number }>();
+	const active = lic.expires_at > Date.now();
+	const exp = new Date(lic.expires_at).toISOString().slice(0, 10);
+	const snapInfo = snap ? `Revision ${snap.revision} (updated ${new Date(snap.updated_at).toISOString().slice(0, 16)}Z)` : 'No snapshot uploaded yet';
+	return page(
+		'My Products — Sopwith Camel',
+		`<h1>My Products</h1>` +
+			`<div class="card"><strong>Sopwith Camel Pro</strong>` +
+			`<p class="muted">Plan: Try free 1 week · $3 first year, then $10/year</p>` +
+			`<p>Status: <strong>${active ? 'Active' : 'Expired'}</strong> · Valid until <strong>${exp}</strong></p>` +
+			`<p>Account: ${lic.note ?? 'Direct license'}</p>` +
+			`<p>Setup Sync: ${snapInfo}</p>` +
+			`<form method="POST" action="/portal" style="margin-top:1rem">` +
+			`<input type="hidden" name="key" value="${key}" />` +
+			`<input type="hidden" name="action" value="rotate" />` +
+			`<button class="btn btn-secondary" type="submit">Rotate / Reissue License Key</button></form></div>` +
+			`<p><a href="/">Back to plans</a></p>`,
+	);
+}
 
 // Shown once after checkout; the key is deleted from the server as soon as it is displayed.
 async function handleWelcome(url: URL, env: Env): Promise<Response> {
@@ -253,7 +411,11 @@ export default {
 		try {
 			switch (url.pathname) {
 				case '/':
-					return json({ service: 'sopwith-camel-sync', ok: true });
+					return handleLanding(req);
+				case '/checkout':
+					return await handleCheckout(env);
+				case '/portal':
+					return await handlePortal(req, env);
 				case '/welcome':
 					return await handleWelcome(url, env);
 				case '/sync/v1/stripe/webhook':

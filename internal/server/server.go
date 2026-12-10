@@ -1,15 +1,18 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
 
+	"github.com/sopwith-camel/sopwith-camel/internal/autoupdate"
 	"github.com/sopwith-camel/sopwith-camel/internal/backup"
 	"github.com/sopwith-camel/sopwith-camel/internal/configaudit"
 	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
@@ -18,6 +21,7 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/installer"
 	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 	"github.com/sopwith-camel/sopwith-camel/internal/scanner"
+	"github.com/sopwith-camel/sopwith-camel/internal/setupsync"
 	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
 	"github.com/sopwith-camel/sopwith-camel/ui"
 )
@@ -83,6 +87,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/rollback", s.handleRollback)
 	mux.HandleFunc("/api/logs", s.handleLogs)
 	mux.HandleFunc("/api/logs/download", s.handleLogsDownload)
+	mux.HandleFunc("/api/autoupdate", s.handleAutoUpdate)
+	mux.HandleFunc("/api/setup-sync", s.handleSetupSync)
 
 	staticFS, err := fs.Sub(ui.Assets, ".")
 	if err != nil {
@@ -481,6 +487,226 @@ func (s *Server) handleLogsDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="sopwith-camel-logs.json"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(raw)
+}
+
+func (s *Server) handleAutoUpdate(w http.ResponseWriter, r *http.Request) {
+	sched := autoupdate.NewScheduler()
+	switch r.Method {
+	case http.MethodGet:
+		st, err := autoupdate.LoadState(s.homeDir)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"scheduled": sched.Enabled(r.Context()),
+			"history":   st.History,
+		})
+	case http.MethodPost:
+		var req struct {
+			Action string `json:"action"`
+			Hours  int    `json:"hours"`
+			DryRun bool   `json:"dryRun"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+			return
+		}
+		switch req.Action {
+		case "run":
+			check := func(c context.Context) []doctor.HarnessStatus {
+				return s.doctor.CheckAll(c, s.catalog).Harnesses
+			}
+			rec, err := autoupdate.Run(r.Context(), s.homeDir, check, s.installer, req.DryRun, time.Now())
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			s.logs.Record(diaglog.Entry{Level: "info", Action: "autoupdate_run", Status: fmt.Sprintf("%d entries, %d failed", len(rec.Entries), rec.Failed())})
+			writeJSON(w, http.StatusOK, map[string]any{"record": rec, "scheduled": sched.Enabled(r.Context())})
+		case "enable":
+			exe, err := os.Executable()
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			hours := req.Hours
+			if hours < 1 {
+				hours = autoupdate.DefaultHours
+			}
+			if err := sched.Enable(r.Context(), exe, hours); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"scheduled": true, "hours": hours})
+		case "disable":
+			if err := sched.Disable(r.Context()); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"scheduled": false})
+		default:
+			writeError(w, http.StatusBadRequest, "unknown autoupdate action")
+		}
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *Server) handleSetupSync(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		cfg, err := setupsync.LoadConfig(s.homeDir)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"signedIn": false,
+				"server":   setupsync.DefaultServer,
+			})
+			return
+		}
+		st, licErr := setupsync.NewClient(cfg).License(r.Context())
+		resp := map[string]any{
+			"signedIn":     true,
+			"server":       cfg.Server,
+			"lastRevision": cfg.LastRevision,
+			"active":       st.Active,
+		}
+		if !st.ExpiresAt.IsZero() {
+			resp["expiresAt"] = st.ExpiresAt
+		}
+		if licErr != nil {
+			resp["licenseError"] = licErr.Error()
+		}
+		writeJSON(w, http.StatusOK, resp)
+	case http.MethodPost:
+		var req struct {
+			Action     string `json:"action"`
+			Server     string `json:"server"`
+			LicenseKey string `json:"licenseKey"`
+			Passphrase string `json:"passphrase"`
+			DryRun     bool   `json:"dryRun"`
+			Force      bool   `json:"force"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+			return
+		}
+		switch req.Action {
+		case "login":
+			srvURL := strings.TrimSpace(req.Server)
+			if srvURL == "" {
+				srvURL = setupsync.DefaultServer
+			}
+			cfg := setupsync.Config{Server: srvURL, LicenseKey: strings.TrimSpace(req.LicenseKey)}
+			if cfg.LicenseKey == "" {
+				writeError(w, http.StatusBadRequest, "licenseKey is required")
+				return
+			}
+			st, err := setupsync.NewClient(cfg).License(r.Context())
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			if err := setupsync.SaveConfig(s.homeDir, cfg); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"signedIn":  true,
+				"server":    cfg.Server,
+				"active":    st.Active,
+				"expiresAt": st.ExpiresAt,
+			})
+		case "push":
+			if req.Passphrase == "" {
+				writeError(w, http.StatusBadRequest, "passphrase is required")
+				return
+			}
+			cfg, err := setupsync.LoadConfig(s.homeDir)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			client := setupsync.NewClient(cfg)
+			base := 0
+			if cur, err := client.Pull(r.Context()); err == nil {
+				base = cur.Revision
+				if base != cfg.LastRevision && !req.Force {
+					writeError(w, http.StatusConflict, fmt.Sprintf("another machine pushed revision %d (you have %d): pull first or force", base, cfg.LastRevision))
+					return
+				}
+			} else if !setupsync.IsNotFound(err) {
+				writeError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			host, _ := os.Hostname()
+			harnesses := s.catalog.List()
+			ids := make([]string, 0, len(harnesses))
+			for _, h := range harnesses {
+				ids = append(ids, h.ID)
+			}
+			snap := setupsync.Build(s.doctor.CheckAll(r.Context(), s.catalog), s.syncer.InspectInstalled(ids), host, time.Now())
+			env, err := setupsync.EncryptJSON(snap, req.Passphrase)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			rev, err := client.Push(r.Context(), env, base)
+			if err != nil {
+				writeError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			cfg.LastRevision = rev
+			_ = setupsync.SaveConfig(s.homeDir, cfg)
+			s.logs.Record(diaglog.Entry{Level: "info", Action: "setup_push", Status: fmt.Sprintf("rev %d", rev), Output: snap.Summary()})
+			writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "summary": snap.Summary()})
+		case "pull":
+			if req.Passphrase == "" {
+				writeError(w, http.StatusBadRequest, "passphrase is required")
+				return
+			}
+			cfg, err := setupsync.LoadConfig(s.homeDir)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			stored, err := setupsync.NewClient(cfg).Pull(r.Context())
+			if err != nil {
+				writeError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			plain, err := setupsync.Decrypt(stored.Envelope, req.Passphrase)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			snap, err := setupsync.ParseSnapshot(plain)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			var logs []string
+			if err := setupsync.Restore(r.Context(), snap, s.installer, s.syncer, req.DryRun, func(msg string) {
+				logs = append(logs, msg)
+			}); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			if !req.DryRun {
+				cfg.LastRevision = stored.Revision
+				_ = setupsync.SaveConfig(s.homeDir, cfg)
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"revision": stored.Revision,
+				"summary":  snap.Summary(),
+				"logs":     logs,
+			})
+		default:
+			writeError(w, http.StatusBadRequest, "unknown setup-sync action")
+		}
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
