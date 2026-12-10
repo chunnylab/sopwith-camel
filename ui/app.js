@@ -1686,10 +1686,16 @@ const proState = {
 
 async function fetchProState() {
   try {
-    const [auRes, ssRes] = await Promise.all([fetch("/api/autoupdate"), fetch("/api/setup-sync")]);
+    const [auRes, ssRes, winRes] = await Promise.all([
+      fetch("/api/autoupdate"),
+      fetch("/api/setup-sync"),
+      fetch("/api/env/windows"),
+    ]);
     if (auRes.ok) proState.autoUpdate = await auRes.json();
     if (ssRes.ok) proState.setupSync = await ssRes.json();
+    if (winRes.ok) proState.winEnv = await winRes.json();
     renderProSection();
+    renderWinEnvSection();
   } catch {
     // Non-fatal; hub remains usable without Pro status.
   }
@@ -1799,6 +1805,59 @@ document.getElementById("ss-btn-pull")?.addEventListener("click", () => {
 document.getElementById("ss-btn-pull-dry")?.addEventListener("click", () => {
   const passphrase = document.getElementById("ss-pass-input")?.value || "";
   postProAction("/api/setup-sync", { action: "pull", passphrase, dryRun: true }, "Previewing Setup Sync restore (dry-run)...");
+});
+
+function renderWinEnvSection() {
+  const sec = document.getElementById("hub-win-section");
+  const env = proState.winEnv;
+  if (!sec || !env || env.os !== "windows") return;
+  sec.classList.remove("hidden");
+
+  const npmBadge = document.getElementById("win-npm-badge");
+  const npmMeta = document.getElementById("win-npm-meta");
+  const btnNode = document.getElementById("win-btn-node");
+  if (npmBadge) {
+    npmBadge.textContent = env.npmReady ? "Ready" : "Missing";
+    npmBadge.classList.toggle("is-active", Boolean(env.npmReady));
+  }
+  if (npmMeta) {
+    npmMeta.textContent = env.npmReady
+      ? `Detected at ${env.npmPath || "PATH"}`
+      : "Required for Codex, OpenCode (npm), and Copilot CLI.";
+  }
+  if (btnNode) {
+    btnNode.classList.toggle("hidden", Boolean(env.npmReady));
+    btnNode.disabled = proState.busy;
+  }
+
+  const wslBadge = document.getElementById("win-wsl-badge");
+  const wslMeta = document.getElementById("win-wsl-meta");
+  const btnWsl = document.getElementById("win-btn-wsl");
+  if (wslBadge) {
+    wslBadge.textContent = env.wslInstalled ? env.defaultDistro || "Ready" : "Not installed";
+    wslBadge.classList.toggle("is-active", Boolean(env.wslInstalled));
+  }
+  if (wslMeta) {
+    wslMeta.textContent = env.wslInstalled
+      ? `Distros: ${(env.wslDistros || []).join(", ")}`
+      : "Needed only for Unix-only CLIs (Antigravity, Cursor). Restart PC after installing.";
+  }
+  if (btnWsl) {
+    btnWsl.classList.toggle("hidden", Boolean(env.wslInstalled));
+    btnWsl.disabled = proState.busy;
+  }
+}
+
+document.getElementById("win-btn-node")?.addEventListener("click", () => {
+  postProAction("/api/env/windows", { action: "install-node" }, "Installing Node.js LTS via winget...");
+});
+
+document.getElementById("win-btn-wsl")?.addEventListener("click", () => {
+  postProAction("/api/env/windows", { action: "install-wsl" }, "Launching Windows WSL2 installer...");
+});
+
+document.getElementById("win-btn-terminal")?.addEventListener("click", () => {
+  postProAction("/api/env/windows", { action: "launch-terminal" }, "Opening Windows Terminal...");
 });
 
 fetchState();

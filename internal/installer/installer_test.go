@@ -230,3 +230,15 @@ func TestMethodSupportedOnOSAndPowerShellCommand(t *testing.T) {
 		t.Fatalf("unexpected empty missing error: %q", got)
 	}
 }
+
+func TestParseWSLDistrosAndWrapCommand(t *testing.T) {
+	raw := "U\x00b\x00u\x00n\x00t\x00u\x00\r\x00\n\x00D\x00e\x00b\x00i\x00a\x00n\x00\r\x00\n\x00"
+	got := parseWSLDistros(raw)
+	if len(got) != 2 || got[0] != "Ubuntu" || got[1] != "Debian" {
+		t.Fatalf("unexpected distros: %#v", got)
+	}
+	wrapped := wrapWSLCommand("curl -fsSL https://cursor.com/install | bash")
+	if !strings.HasPrefix(wrapped, "wsl -e bash -lc ") {
+		t.Fatalf("unexpected wrapped wsl command: %s", wrapped)
+	}
+}

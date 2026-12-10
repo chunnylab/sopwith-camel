@@ -122,6 +122,38 @@
               </div>
             </div>
           </div>
+
+          <div class="hub-section hidden" id="hub-win-section">
+            <div class="hub-section-head">
+              <div>
+                <h2>Windows CLI Environment</h2>
+                <p class="hub-section-sub">Native Windows CLI runs first; WSL2 is used automatically for Unix-only tools.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="win-btn-terminal">Open Crew in Terminal</button>
+            </div>
+            <div class="pro-grid">
+              <div class="pro-card">
+                <div class="pro-card-head">
+                  <strong>Node.js (npm)</strong>
+                  <span class="pro-badge" id="win-npm-badge">Checking...</span>
+                </div>
+                <p class="pro-meta" id="win-npm-meta">Required for Codex, OpenCode (npm), and Copilot CLI.</p>
+                <div class="pro-actions">
+                  <button type="button" class="btn btn-primary btn-sm hidden" id="win-btn-node">Install Node.js</button>
+                </div>
+              </div>
+              <div class="pro-card">
+                <div class="pro-card-head">
+                  <strong>WSL2 Fallback</strong>
+                  <span class="pro-badge" id="win-wsl-badge">Checking...</span>
+                </div>
+                <p class="pro-meta" id="win-wsl-meta">Used automatically for Unix-only CLIs (Antigravity, Cursor).</p>
+                <div class="pro-actions">
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="win-btn-wsl">Install WSL2</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- STEP 1: WELCOME -->

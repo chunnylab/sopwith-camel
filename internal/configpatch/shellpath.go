@@ -3,7 +3,9 @@ package configpatch
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -25,6 +27,9 @@ type PathResult struct {
 // EnsureShimPath ensures $HOME/.sopwith-camel/bin is added to the user's shell profile(s).
 // It is idempotent and creates a backup via Engine.store before modifying any existing file.
 func (e *Engine) EnsureShimPath(shellEnv string, dryRun bool) (PathResult, error) {
+	if runtime.GOOS == "windows" && strings.TrimSpace(shellEnv) == "" {
+		return e.ensureWindowsUserPath(dryRun)
+	}
 	if strings.TrimSpace(shellEnv) == "" {
 		shellEnv = os.Getenv("SHELL")
 	}
@@ -135,4 +140,33 @@ func (e *Engine) shellProfileTargets(shellName string) ([]string, string) {
 		}
 		return targets, `export PATH="$HOME/.sopwith-camel/bin:$PATH"`
 	}
+}
+
+func (e *Engine) ensureWindowsUserPath(dryRun bool) (PathResult, error) {
+	shimDir := filepath.Join(e.homeDir, ".sopwith-camel", "bin")
+	localBin := filepath.Join(e.homeDir, ".local", "bin")
+	res := PathResult{
+		Shell: "powershell",
+		Files: []string{"HKCU\\Environment\\Path"},
+	}
+	if dryRun {
+		res.Summary = fmt.Sprintf("[dry-run] Would ensure %s and %s in Windows User PATH", shimDir, localBin)
+		return res, nil
+	}
+	ps := fmt.Sprintf(
+		`$p=[Environment]::GetEnvironmentVariable('Path','User'); if(-not $p){$p=''}; $parts=$p -split ';' | Where-Object { $_ }; $add=@(%q,%q); $changed=$false; foreach($d in $add){ if($parts -notcontains $d){ $parts+=$d; $changed=$true } }; if($changed){ [Environment]::SetEnvironmentVariable('Path',($parts -join ';'),'User'); Write-Output 'CHANGED' } else { Write-Output 'OK' }`,
+		shimDir, localBin,
+	)
+	out, err := exec.Command("powershell", "-NoProfile", "-Command", ps).CombinedOutput()
+	if err != nil {
+		return res, fmt.Errorf("update Windows User PATH: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	res.Configured = true
+	res.Changed = strings.Contains(string(out), "CHANGED")
+	if res.Changed {
+		res.Summary = fmt.Sprintf("Added %s and %s to Windows User PATH (open a new terminal to apply)", shimDir, localBin)
+	} else {
+		res.Summary = fmt.Sprintf("Windows User PATH already includes %s and %s", shimDir, localBin)
+	}
+	return res, nil
 }

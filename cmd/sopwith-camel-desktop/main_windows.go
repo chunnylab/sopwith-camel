@@ -22,7 +22,7 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
 )
 
-var version = "0.3.2"
+var version = "0.3.3"
 
 func main() {
 	if err := run(); err != nil {

@@ -89,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/logs/download", s.handleLogsDownload)
 	mux.HandleFunc("/api/autoupdate", s.handleAutoUpdate)
 	mux.HandleFunc("/api/setup-sync", s.handleSetupSync)
+	mux.HandleFunc("/api/env/windows", s.handleWindowsEnv)
 
 	staticFS, err := fs.Sub(ui.Assets, ".")
 	if err != nil {
@@ -710,6 +711,62 @@ func (s *Server) handleSetupSync(w http.ResponseWriter, r *http.Request) {
 			})
 		default:
 			writeError(w, http.StatusBadRequest, "unknown setup-sync action")
+		}
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *Server) handleWindowsEnv(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, installer.DetectWindowsEnv(r.Context()))
+	case http.MethodPost:
+		var req struct {
+			Action string `json:"action"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid json body")
+			return
+		}
+		switch req.Action {
+		case "install-node":
+			out, err := installer.InstallWindowsNode(r.Context())
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"message": "Node.js LTS installed. Re-open Sopwith Camel or a new terminal if npm is not detected yet.",
+				"output":  out,
+				"env":     installer.DetectWindowsEnv(r.Context()),
+			})
+		case "install-wsl":
+			if err := installer.LaunchWSLInstall(r.Context()); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"message": "WSL2 installer launched. Complete the Windows prompt and restart your PC when requested.",
+			})
+		case "launch-terminal":
+			rep := s.doctor.CheckAll(r.Context(), s.catalog)
+			var bins []string
+			for _, h := range rep.Harnesses {
+				if h.Installed && h.Binary != "" {
+					bins = append(bins, h.Binary)
+				}
+			}
+			if err := installer.LaunchCrewTerminal(bins); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"message": "Opened Windows Terminal with your installed CLI agents.",
+				"bins":    bins,
+			})
+		default:
+			writeError(w, http.StatusBadRequest, "unknown windows env action")
 		}
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

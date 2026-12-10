@@ -83,7 +83,7 @@ func NewService(cat *registry.Catalog, patcher *configpatch.Engine) *Service {
 		catalog:  cat,
 		patcher:  patcher,
 		shell:    osShellRunner{},
-		lookPath: exec.LookPath,
+		lookPath: findWindowsTool,
 	}
 }
 
@@ -130,6 +130,13 @@ func (s *Service) Install(ctx context.Context, req Request, emit func(Event)) ([
 			send(Event{HarnessID: h.ID, Stage: "install", Message: h.Name + " binary already installed; applying config"})
 		} else {
 			method, missing := s.pickMethod(h)
+			execCmd := ""
+			if method == nil && runtime.GOOS == "windows" && len(missing) == 0 {
+				if wslMethod := firstShellMethod(h.Install); wslMethod != nil && len(listWSLDistros(ctx)) > 0 {
+					method = wslMethod
+					execCmd = wrapWSLCommand(wslMethod.Command)
+				}
+			}
 			if method == nil {
 				item.Status = "failed"
 				item.Error = formatMissingToolsError("install", missing)
@@ -138,7 +145,9 @@ func (s *Service) Install(ctx context.Context, req Request, emit func(Event)) ([
 				continue
 			}
 
-			execCmd := commandForMethod(*method)
+			if execCmd == "" {
+				execCmd = commandForMethod(*method)
+			}
 			item.InstallCommand = method.Command
 			if req.DryRun {
 				item.Status = "dry_run"
@@ -416,13 +425,27 @@ func formatMissingToolsError(action string, missing []string) string {
 		}
 	}
 	if len(unique) == 0 {
-		return fmt.Sprintf("no native %s method supported on %s (use WSL2 on Windows)", action, runtime.GOOS)
+		return fmt.Sprintf("no native %s method supported on %s (click 'Install WSL2' in Manage Hub)", action, runtime.GOOS)
 	}
 	msg := fmt.Sprintf("missing prerequisite tools: %s", strings.Join(unique, ", "))
 	if runtime.GOOS == "windows" && hasNPM {
-		msg += " (install Node.js via: winget install OpenJS.NodeJS.LTS)"
+		msg += " (click 'Install Node.js' in Manage Hub or run: winget install OpenJS.NodeJS.LTS)"
 	}
 	return msg
+}
+
+func firstShellMethod(methods []registry.InstallMethod) *registry.InstallMethod {
+	for i := range methods {
+		if methods[i].Kind == "shell" {
+			return &methods[i]
+		}
+	}
+	return nil
+}
+
+func wrapWSLCommand(cmd string) string {
+	escaped := strings.ReplaceAll(cmd, `"`, `\"`)
+	return `wsl -e bash -lc "` + escaped + `"`
 }
 
 func (s *Service) availableMethods(methods []registry.InstallMethod) []registry.InstallMethod {
