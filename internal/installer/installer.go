@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 type Request struct {
@@ -151,10 +152,220 @@ func (s *Service) Install(ctx context.Context, req Request, emit func(Event)) ([
 	return results, nil
 }
 
+// Update runs the official update command for each selected installed harness.
+func (s *Service) Update(ctx context.Context, harnessIDs []string, dryRun bool) ([]ItemResult, error) {
+	harnesses, err := s.resolveHarnesses(harnessIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]ItemResult, 0, len(harnesses))
+	for _, h := range harnesses {
+		item := ItemResult{HarnessID: h.ID, Name: h.Name}
+		if _, err := s.lookPath(h.Binary); err != nil {
+			item.Status = "failed"
+			item.Error = fmt.Sprintf("%s is not installed", h.Binary)
+			results = append(results, item)
+			continue
+		}
+
+		method, missing := s.pickMethodFrom(h.Update)
+		if method == nil {
+			item.Status = "failed"
+			if len(h.Update) == 0 {
+				item.Error = "no official update command configured"
+			} else {
+				item.Error = fmt.Sprintf("missing prerequisite tools: %s", strings.Join(missing, ", "))
+			}
+			results = append(results, item)
+			continue
+		}
+
+		item.InstallCommand = method.Command
+		if dryRun {
+			item.Status = "dry_run"
+			results = append(results, item)
+			continue
+		}
+
+		out, err := s.shell.RunShell(ctx, method.Command)
+		item.Output = strings.TrimSpace(out)
+		if err != nil {
+			item.Status = "failed"
+			item.Error = fmt.Sprintf("update command failed: %v", err)
+			results = append(results, item)
+			continue
+		}
+		lowerOut := strings.ToLower(item.Output)
+		if strings.Contains(lowerOut, "up to date") || strings.Contains(lowerOut, "up-to-date") || strings.Contains(lowerOut, "already latest") {
+			item.Status = "up_to_date"
+		} else {
+			item.Status = "updated"
+		}
+		results = append(results, item)
+	}
+	return results, nil
+}
+
+// Unregister reverts Sopwith Camel-managed Autopilot config and wrapper shims without uninstalling the CLI binary.
+func (s *Service) Unregister(ctx context.Context, harnessIDs []string, dryRun bool) ([]ItemResult, error) {
+	harnesses, err := s.resolveHarnesses(harnessIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]ItemResult, 0, len(harnesses))
+	for _, h := range harnesses {
+		item := ItemResult{HarnessID: h.ID, Name: h.Name}
+		cfgRes, err := s.patcher.Apply(h, configpatch.ModeSafe, dryRun)
+		if err != nil {
+			item.Status = "failed"
+			item.Error = fmt.Sprintf("unregister config/shim: %v", err)
+			results = append(results, item)
+			continue
+		}
+		item.ConfigResult = &cfgRes
+		if dryRun {
+			item.Status = "dry_run"
+		} else {
+			item.Status = "unregistered"
+		}
+		results = append(results, item)
+	}
+	return results, nil
+}
+
+// Uninstall reverts Sopwith Camel-managed config/shims, runs official uninstall commands, and verifies binary removal.
+func (s *Service) Uninstall(ctx context.Context, harnessIDs []string, dryRun bool) ([]ItemResult, error) {
+	harnesses, err := s.resolveHarnesses(harnessIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]ItemResult, 0, len(harnesses))
+	for _, h := range harnesses {
+		item := ItemResult{HarnessID: h.ID, Name: h.Name}
+
+		cfgRes, err := s.patcher.Apply(h, configpatch.ModeSafe, dryRun)
+		if err != nil {
+			item.Status = "failed"
+			item.Error = fmt.Sprintf("revert config/shim: %v", err)
+			results = append(results, item)
+			continue
+		}
+		item.ConfigResult = &cfgRes
+
+		methods := s.availableMethods(h.Uninstall)
+		if len(methods) == 0 {
+			item.Status = "failed"
+			if len(h.Uninstall) == 0 {
+				item.Error = "no official uninstall command configured"
+			} else {
+				_, missing := s.pickMethodFrom(h.Uninstall)
+				item.Error = fmt.Sprintf("missing prerequisite tools: %s", strings.Join(missing, ", "))
+			}
+			results = append(results, item)
+			continue
+		}
+
+		if dryRun {
+			cmds := make([]string, 0, len(methods))
+			for _, m := range methods {
+				cmds = append(cmds, m.Command)
+			}
+			item.InstallCommand = strings.Join(cmds, " ; ")
+			item.Status = "dry_run"
+			results = append(results, item)
+			continue
+		}
+
+		var ranCmds []string
+		var outputs []string
+		var lastErr error
+		for _, m := range methods {
+			ranCmds = append(ranCmds, m.Command)
+			out, runErr := s.shell.RunShell(ctx, m.Command)
+			if trimmed := strings.TrimSpace(out); trimmed != "" {
+				outputs = append(outputs, trimmed)
+			}
+			if runErr != nil {
+				lastErr = runErr
+			}
+			if _, lookErr := s.lookPath(h.Binary); lookErr != nil {
+				lastErr = nil
+				break
+			}
+		}
+
+		item.InstallCommand = strings.Join(ranCmds, " ; ")
+		if remainingPath, lookErr := s.lookPath(h.Binary); lookErr == nil {
+			if lastErr != nil {
+				item.Status = "failed"
+				item.Error = fmt.Sprintf("uninstall command failed (%v); %s still exists at %s", lastErr, h.Binary, remainingPath)
+			} else {
+				item.Status = "partial"
+				resolved, _ := filepath.EvalSymlinks(remainingPath)
+				if strings.Contains(resolved, "copilot-shim") || strings.Contains(resolved, "/usr/share/code/") {
+					item.Output = fmt.Sprintf("Reverted Sopwith Camel config, but %s at %s is bundled with VS Code (%s). Keep it or remove with sudo if needed.", h.Binary, remainingPath, resolved)
+				} else {
+					item.Output = fmt.Sprintf("Reverted Sopwith Camel config, but %s is still present at %s (installed via system package manager or root)", h.Binary, remainingPath)
+				}
+			}
+			results = append(results, item)
+			continue
+		}
+
+		if len(outputs) > 0 {
+			item.Output = strings.Join(outputs, "\n")
+		} else {
+			item.Output = fmt.Sprintf("Uninstalled %s (%s) and reverted Sopwith Camel config", h.Binary, item.InstallCommand)
+		}
+		item.Status = "uninstalled"
+		results = append(results, item)
+	}
+	return results, nil
+}
+
+func (s *Service) resolveHarnesses(harnessIDs []string) ([]registry.Harness, error) {
+	if len(harnessIDs) == 0 {
+		return nil, fmt.Errorf("select at least one harness")
+	}
+	harnesses := make([]registry.Harness, 0, len(harnessIDs))
+	for _, id := range harnessIDs {
+		h, ok := s.catalog.Get(id)
+		if !ok {
+			return nil, fmt.Errorf("unknown harness id %q", id)
+		}
+		harnesses = append(harnesses, h)
+	}
+	return harnesses, nil
+}
+
 func (s *Service) pickMethod(h registry.Harness) (*registry.InstallMethod, []string) {
+	return s.pickMethodFrom(h.Install)
+}
+
+func (s *Service) availableMethods(methods []registry.InstallMethod) []registry.InstallMethod {
+	var out []registry.InstallMethod
+	for _, m := range methods {
+		ok := true
+		for _, dep := range m.Requires {
+			if _, err := s.lookPath(dep); err != nil {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (s *Service) pickMethodFrom(methods []registry.InstallMethod) (*registry.InstallMethod, []string) {
 	var allMissing []string
-	for i := range h.Install {
-		m := &h.Install[i]
+	for i := range methods {
+		m := &methods[i]
 		var missing []string
 		for _, dep := range m.Requires {
 			if _, err := s.lookPath(dep); err != nil {

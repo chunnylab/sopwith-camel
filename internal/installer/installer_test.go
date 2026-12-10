@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 type fakeShell struct {
@@ -26,7 +26,7 @@ func TestInstallDryRunAndLiveExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, ".crewfitter", "backups")))
+	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups")))
 	svc := NewService(cat, patcher)
 	fs := &fakeShell{}
 	svc.shell = fs
@@ -76,5 +76,71 @@ func TestInstallRejectsUnknownHarnessID(t *testing.T) {
 	svc := NewService(cat, configpatch.NewEngine(home, nil))
 	if _, err := svc.Install(context.Background(), Request{HarnessIDs: []string{"does-not-exist"}}, nil); err == nil {
 		t.Fatal("expected error for unknown harness ID, got nil")
+	}
+}
+
+
+func TestUpdateAndUninstallOfficialCommands(t *testing.T) {
+	home := t.TempDir()
+	cat, err := registry.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups")))
+	svc := NewService(cat, patcher)
+	fs := &fakeShell{}
+	svc.shell = fs
+	binInstalled := true
+	svc.lookPath = func(bin string) (string, error) {
+		if bin == "agy" {
+			if binInstalled {
+				return "/home/test/.local/bin/agy", nil
+			}
+			return "", os.ErrNotExist
+		}
+		if bin == "rm" {
+			return "/usr/bin/rm", nil
+		}
+		return "", os.ErrNotExist
+	}
+
+	// Create Autopilot shim first.
+	h, _ := cat.Get("agy")
+	if _, err := patcher.Apply(h, configpatch.ModeYolo, false); err != nil {
+		t.Fatalf("apply shim: %v", err)
+	}
+
+	updRes, err := svc.Update(context.Background(), []string{"agy"}, false)
+	if err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+	if len(updRes) != 1 || updRes[0].Status != "updated" || updRes[0].InstallCommand != "agy update" {
+		t.Fatalf("unexpected Update() result: %+v", updRes)
+	}
+
+	// Unregister removes shim/config without running CLI uninstall.
+	unregRes, err := svc.Unregister(context.Background(), []string{"agy"}, false)
+	if err != nil {
+		t.Fatalf("Unregister() error = %v", err)
+	}
+	if len(unregRes) != 1 || unregRes[0].Status != "unregistered" {
+		t.Fatalf("unexpected Unregister() result: %+v", unregRes)
+	}
+	shimPath := filepath.Join(home, ".sopwith-camel", "bin", "agy")
+	if _, err := os.Stat(shimPath); !os.IsNotExist(err) {
+		t.Fatalf("expected shim %s removed on Unregister", shimPath)
+	}
+
+	// Re-apply shim, then test Uninstall when binary is actually removed.
+	if _, err := patcher.Apply(h, configpatch.ModeYolo, false); err != nil {
+		t.Fatalf("re-apply shim: %v", err)
+	}
+	binInstalled = false
+	unRes, err := svc.Uninstall(context.Background(), []string{"agy"}, false)
+	if err != nil {
+		t.Fatalf("Uninstall() error = %v", err)
+	}
+	if len(unRes) != 1 || unRes[0].Status != "uninstalled" {
+		t.Fatalf("unexpected Uninstall() result: %+v", unRes)
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	registrydata "github.com/crewfitter/crewfitter/registry"
+	registrydata "github.com/sopwith-camel/sopwith-camel/registry"
 )
 
 type Addon struct {

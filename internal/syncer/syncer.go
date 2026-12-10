@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 type Request struct {
@@ -183,6 +183,16 @@ func (e *Engine) mergeJSONMCP(harnessID, target, rootKey string, addon registry.
 		doc[rootKey] = servers
 	}
 
+	if _, exact := servers[addon.ID]; !exact {
+		if alias := mcpAliasKey(addon.ID); alias != "" {
+			if _, hasAlias := servers[alias]; hasAlias {
+				item.Changed = false
+				item.Summary = fmt.Sprintf("Preserved existing %s alias %q in %s", addon.ID, alias, target)
+				return item
+			}
+		}
+	}
+
 	resolvedEnv := e.resolveEnv(addon.Env, dryRun)
 
 	var entry map[string]any
@@ -257,6 +267,16 @@ func (e *Engine) upsertCodexTOMLMCP(target string, addon registry.Addon, dryRun 
 	}
 
 	sectionHeader := fmt.Sprintf("[mcp_servers.%s]", addon.ID)
+	if !strings.Contains(oldText, sectionHeader) {
+		if alias := mcpAliasKey(addon.ID); alias != "" {
+			aliasHeader := fmt.Sprintf("[mcp_servers.%s]", alias)
+			if strings.Contains(oldText, aliasHeader) {
+				item.Changed = false
+				item.Summary = fmt.Sprintf("Preserved existing %s alias %q in %s", addon.ID, alias, target)
+				return item
+			}
+		}
+	}
 	var blockLines []string
 	blockLines = append(blockLines, sectionHeader)
 	if addon.Transport == "http" {
@@ -433,6 +453,13 @@ func (e *Engine) InspectInstalled(harnessIDs []string) InstalledReport {
 	return rep
 }
 
+func mcpAliasKey(addonID string) string {
+	if strings.HasSuffix(addonID, "-mcp") {
+		return strings.TrimSuffix(addonID, "-mcp")
+	}
+	return ""
+}
+
 func (e *Engine) listInstalledMCPs(harnessID string) []string {
 	var path, rootKey string
 	switch harnessID {
@@ -451,9 +478,11 @@ func (e *Engine) listInstalledMCPs(harnessID string) []string {
 		if err != nil {
 			return nil
 		}
+		text := string(raw)
 		var found []string
 		for _, a := range e.addons.ListAddons() {
-			if strings.Contains(string(raw), fmt.Sprintf("[mcp_servers.%s]", a.ID)) {
+			if strings.Contains(text, fmt.Sprintf("[mcp_servers.%s]", a.ID)) ||
+				(strings.HasSuffix(a.ID, "-mcp") && strings.Contains(text, fmt.Sprintf("[mcp_servers.%s]", strings.TrimSuffix(a.ID, "-mcp")))) {
 				found = append(found, a.ID)
 			}
 		}
@@ -478,6 +507,12 @@ func (e *Engine) listInstalledMCPs(harnessID string) []string {
 	for _, a := range e.addons.ListAddons() {
 		if _, exists := servers[a.ID]; exists {
 			found = append(found, a.ID)
+			continue
+		}
+		if strings.HasSuffix(a.ID, "-mcp") {
+			if _, exists := servers[strings.TrimSuffix(a.ID, "-mcp")]; exists {
+				found = append(found, a.ID)
+			}
 		}
 	}
 	return found

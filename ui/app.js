@@ -42,6 +42,13 @@ const ROLES = [
     harnesses: ["claude", "agy", "codex"],
     icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
   },
+  {
+    id: "custom",
+    name: "Custom (Choose your own)",
+    desc: "Skip role presets and pick your own agents, MCP plugins, and skills manually.",
+    harnesses: [],
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+  },
 ];
 
 const FOLLOWUP_QUESTIONS = [
@@ -49,6 +56,7 @@ const FOLLOWUP_QUESTIONS = [
     id: "shared_memory",
     title: "Share local memory across your AI agents?",
     desc: "Installs the official @modelcontextprotocol/server-memory MCP pointing all agents to ~/.agents/memory.jsonl (on-demand, zero token overhead on normal turns).",
+    info: "Stores project facts and decisions in a single local JSONL file so Claude, Codex, and Antigravity can recall context across tools. Great if you switch between agents. You can unregister or remove it anytime later from the Manage Hub.",
     addons: ["memory-mcp"],
     skills: [],
   },
@@ -56,6 +64,7 @@ const FOLLOWUP_QUESTIONS = [
     id: "builds_web",
     title: "Do you also build websites or UI?",
     desc: "Adds UX/UI design craft skills and Playwright browser testing MCP.",
+    info: "Equips your agents with Playwright browser automation and frontend layout/accessibility guidelines. Best for web, React, or UI work. Safe to skip or unregister later anytime.",
     addons: ["playwright-mcp"],
     skills: ["frontend-craft"],
   },
@@ -63,6 +72,7 @@ const FOLLOWUP_QUESTIONS = [
     id: "uses_cloud",
     title: "Do you work with AWS or cloud infrastructure?",
     desc: "Adds AWS Core MCP, AWS Docs, Terraform MCP, and cloud safety guardrails.",
+    info: "Provides live AWS/Terraform documentation lookup and infra-safety guardrails before running destructive cloud commands. Ideal for DevOps or cloud engineers. Can be toggled off or removed later.",
     addons: ["aws-mcp", "aws-docs", "terraform-mcp"],
     skills: ["cloud-infra-safety"],
   },
@@ -70,6 +80,7 @@ const FOLLOWUP_QUESTIONS = [
     id: "uses_github",
     title: "Do you work with GitHub pull requests and issues?",
     desc: "Adds GitHub MCP so agents can inspect issues, PRs, and branches directly.",
+    info: "Lets coding agents read GitHub issues, PR reviews, and repo metadata without manual copy-paste. Useful for team workflows. Can be removed or unregistered later.",
     addons: ["github-mcp"],
     skills: [],
   },
@@ -77,6 +88,7 @@ const FOLLOWUP_QUESTIONS = [
     id: "wants_live_docs",
     title: "Do you want up-to-date framework and library docs?",
     desc: "Adds Context7 Live Docs MCP so agents read current docs instead of guessing.",
+    info: "Fetches current API docs for libraries (Next.js, Go, Tailwind, etc.) on demand to reduce hallucinated APIs. Helpful for fast-moving frameworks. Optional and removable anytime.",
     addons: ["context7-mcp"],
     skills: [],
   },
@@ -126,11 +138,17 @@ const state = {
   selectedSkills: new Set(),
   extrasQuery: "",
   consentChecked: false,
+  harnessesOnly: false,
+  closed: false,
   busy: false,
+  hubInitialized: false,
+  fromHub: false,
+  hubLog: "",
 };
 
 const els = {
-  stepIndicator: document.getElementById("step-indicator"),
+  windowHeader: document.getElementById("window-header"),
+  progressTrack: document.getElementById("progress-track"),
   progressFill: document.getElementById("progress-fill"),
   stepViews: {
     1: document.getElementById("step-1"),
@@ -141,6 +159,16 @@ const els = {
     6: document.getElementById("step-6"),
     7: document.getElementById("step-7"),
   },
+  stepClosed: document.getElementById("step-closed"),
+  stepHub: document.getElementById("step-hub"),
+  hubStats: document.getElementById("hub-stats"),
+  hubInstalledList: document.getElementById("hub-installed-list"),
+  hubAvailableSection: document.getElementById("hub-available-section"),
+  hubAvailableList: document.getElementById("hub-available-list"),
+  hubLog: document.getElementById("hub-log"),
+  hubBtnAudit: document.getElementById("hub-btn-audit"),
+  hubBtnExtras: document.getElementById("hub-btn-extras"),
+  hubBtnUpdateAll: document.getElementById("hub-btn-update-all"),
   roleGrid: document.getElementById("role-grid"),
   followupList: document.getElementById("followup-list"),
   rigorGrid: document.getElementById("rigor-grid"),
@@ -150,6 +178,8 @@ const els = {
   smartStripTitle: document.getElementById("smart-strip-title"),
   smartChips: document.getElementById("smart-chips"),
   selectedSummary: document.getElementById("selected-summary"),
+  harnessesOnlyCheck: document.getElementById("harnesses-only-check"),
+  addonsSection: document.getElementById("addons-section"),
   extrasSearch: document.getElementById("extras-search"),
   extrasList: document.getElementById("extras-list"),
   consentCheck: document.getElementById("consent-check"),
@@ -161,6 +191,8 @@ const els = {
   installQueue: document.getElementById("install-queue"),
   syncSummary: document.getElementById("sync-summary"),
   syncList: document.getElementById("sync-list"),
+  auditSummary: document.getElementById("audit-summary"),
+  auditList: document.getElementById("audit-list"),
   nextSteps: document.getElementById("next-steps"),
   launchList: document.getElementById("launch-list"),
   feedbackCard: document.getElementById("feedback-card"),
@@ -209,8 +241,15 @@ function applyProfileSelection() {
   const role = ROLES.find((r) => r.id === state.roleId) || ROLES[0];
   const rigor = RIGOR_LEVELS.find((r) => r.id === state.rigorId) || RIGOR_LEVELS[1];
 
-  state.selected = new Set(role.harnesses);
-  state.selectedPacks = new Set([role.id]);
+  if (role.id === "custom") {
+    if (state.selected.size === 0) {
+      state.selected = new Set(["claude"]);
+    }
+    state.selectedPacks = new Set();
+  } else {
+    state.selected = new Set(role.harnesses);
+    state.selectedPacks = new Set([role.id]);
+  }
   state.selectedAddons = new Set();
   state.selectedSkills = new Set(rigor.skills);
 
@@ -255,6 +294,16 @@ async function fetchState() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.data = await res.json();
 
+    if (!state.hubInitialized && state.data.doctor && Array.isArray(state.data.doctor.harnesses)) {
+      state.hubInitialized = true;
+      const installedIDs = state.data.doctor.harnesses.filter((h) => h.installed).map((h) => h.id);
+      if (installedIDs.length > 0) {
+        state.selected = new Set(installedIDs);
+        state.profileApplied = true;
+        state.step = "hub";
+      }
+    }
+
     if (!state.profileApplied && state.data.scan && state.data.scan.recommendations) {
       const recPacks = state.data.scan.recommendations.filter((r) => r.kind === "pack");
       if (recPacks.length > 0 && ROLES.some((r) => r.id === recPacks[0].id)) {
@@ -263,20 +312,38 @@ async function fetchState() {
     }
     renderAll();
   } catch (err) {
-    els.roleGrid.innerHTML = `<div class="loading-box">Could not connect to Crewfitter: ${esc(err.message)}</div>`;
+    els.roleGrid.innerHTML = `<div class="loading-box">Could not connect to Sopwith Camel: ${esc(err.message)}</div>`;
   }
 }
 
 function renderAll() {
-  els.stepIndicator.textContent = `Step ${state.step} of ${TOTAL_STEPS} · ${STEP_LABELS[state.step]}`;
-  els.progressFill.style.width = `${(state.step / TOTAL_STEPS) * 100}%`;
+  const isHub = !state.closed && state.step === "hub";
+  const isWelcome = !state.closed && state.step === 1;
+  els.windowHeader.classList.toggle("hidden", isWelcome);
+  els.progressTrack.classList.toggle("hidden", isWelcome || isHub);
+  els.progressFill.style.width = state.closed || isHub ? "100%" : `${(state.step / TOTAL_STEPS) * 100}%`;
 
   for (let n = 1; n <= TOTAL_STEPS; n++) {
-    els.stepViews[n].classList.toggle("hidden", n !== state.step);
+    els.stepViews[n].classList.toggle("hidden", state.closed || isHub || n !== state.step);
+  }
+  els.stepHub.classList.toggle("hidden", !isHub);
+  els.stepClosed.classList.toggle("hidden", !state.closed);
+
+  if (state.closed) {
+    els.footerCount.textContent = "All set";
+    els.footerActions.innerHTML = "";
+    return;
   }
 
   if (!state.data) {
     renderFooter();
+    return;
+  }
+
+  if (isHub) {
+    renderHub();
+    renderFooter();
+    renderDrawer();
     return;
   }
 
@@ -287,6 +354,165 @@ function renderAll() {
   renderStep6Mode();
   renderFooter();
   renderDrawer();
+}
+
+function renderHub() {
+  const { harnesses = [], doctor = {}, installed = {} } = state.data;
+  const docByID = new Map((doctor.harnesses || []).map((d) => [d.id, d]));
+  const installedHarnesses = harnesses.filter((h) => (docByID.get(h.id) || {}).installed);
+  const availableHarnesses = harnesses.filter((h) => !(docByID.get(h.id) || {}).installed);
+
+  const addonCount = Object.keys((installed && installed.addons) || {}).length;
+  const skillCount = Object.keys((installed && installed.skills) || {}).length;
+
+  els.hubStats.innerHTML = `
+    <div class="hub-stat">Installed agents<strong>${installedHarnesses.length} / ${harnesses.length}</strong></div>
+    <div class="hub-stat">Synced MCP servers<strong>${addonCount}</strong></div>
+    <div class="hub-stat">Synced skills<strong>${skillCount}</strong></div>
+    <div class="hub-stat">Shim PATH<strong>${doctor.localBinInPath ? "Active" : "Shell profile"}</strong></div>
+  `;
+
+  els.hubBtnUpdateAll.disabled = state.busy || installedHarnesses.length === 0;
+  els.hubBtnAudit.disabled = state.busy;
+  els.hubBtnExtras.disabled = state.busy || installedHarnesses.length === 0;
+
+  if (installedHarnesses.length === 0) {
+    els.hubInstalledList.innerHTML = `<div class="loading-box">No agents installed yet. Click "Run fresh setup wizard" below to get started.</div>`;
+  } else {
+    els.hubInstalledList.innerHTML = installedHarnesses
+      .map((h) => {
+        const d = docByID.get(h.id) || {};
+        const nextMode = d.yoloActive ? "safe" : "yolo";
+        const modeLabel = d.yoloActive ? "Autopilot" : "Default settings";
+        const switchLabel = d.yoloActive ? "Return to default settings" : "Enable Autopilot";
+        const hasUpdate = Array.isArray(h.update) && h.update.length > 0;
+        const hasUninstall = Array.isArray(h.uninstall) && h.uninstall.length > 0;
+        return `
+          <div class="hub-row">
+            <div class="hub-row-left">
+              <div class="queue-logo logo-${esc(h.id)}"><img src="${logoPath(h.id)}" alt="" /></div>
+              <div class="hub-row-meta">
+                <div class="hub-row-title">
+                  <span>${esc(h.name)}</span>
+                  <span class="hub-badge ${d.yoloActive ? "is-yolo" : ""}">${esc(modeLabel)}</span>
+                </div>
+                <div class="hub-row-sub">${esc(d.version || h.binary)} · ${esc(d.yoloDetail || "")}</div>
+              </div>
+            </div>
+            <div class="hub-row-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-hub-update="${esc(h.id)}" ${state.busy || !hasUpdate ? "disabled" : ""}>Update</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-hub-mode="${esc(h.id)}" data-next-mode="${esc(nextMode)}" ${state.busy ? "disabled" : ""}>${esc(switchLabel)}</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-hub-unregister="${esc(h.id)}" ${state.busy ? "disabled" : ""} title="Remove Sopwith Camel shim/config only (keeps CLI installed)">Unregister</button>
+              <button type="button" class="btn btn-secondary btn-sm btn-danger-ghost" data-hub-uninstall="${esc(h.id)}" ${state.busy || !hasUninstall ? "disabled" : ""} title="Revert Sopwith Camel config and uninstall CLI binary">Uninstall CLI</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  if (availableHarnesses.length > 0) {
+    els.hubAvailableSection.classList.remove("hidden");
+    els.hubAvailableList.innerHTML = availableHarnesses
+      .map(
+        (h) => `
+        <div class="hub-row">
+          <div class="hub-row-left">
+            <div class="queue-logo logo-${esc(h.id)}"><img src="${logoPath(h.id)}" alt="" /></div>
+            <div class="hub-row-meta">
+              <div class="hub-row-title"><span>${esc(h.name)}</span></div>
+              <div class="hub-row-sub">${esc(h.description)}</div>
+            </div>
+          </div>
+          <div class="hub-row-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-hub-install="${esc(h.id)}" ${state.busy ? "disabled" : ""}>Install</button>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+  } else {
+    els.hubAvailableSection.classList.add("hidden");
+  }
+
+  if (state.hubLog) {
+    els.hubLog.classList.remove("hidden");
+    els.hubLog.textContent = state.hubLog;
+  } else {
+    els.hubLog.classList.add("hidden");
+  }
+
+  els.hubInstalledList.querySelectorAll("[data-hub-update]").forEach((btn) => {
+    btn.addEventListener("click", () => runHubEndpoint("/api/update", { harnesses: [btn.dataset.hubUpdate] }, `Updating ${btn.dataset.hubUpdate}...`));
+  });
+  els.hubInstalledList.querySelectorAll("[data-hub-mode]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      runHubEndpoint(
+        "/api/install",
+        { harnesses: [btn.dataset.hubMode], mode: btn.dataset.nextMode, dryRun: false },
+        `Switching ${btn.dataset.hubMode} to ${btn.dataset.nextMode}...`
+      )
+    );
+  });
+  els.hubInstalledList.querySelectorAll("[data-hub-unregister]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.hubUnregister;
+      if (!window.confirm(`Unregister ${id} from Sopwith Camel? This removes Sopwith Camel shims/Autopilot settings only and keeps the CLI installed.`)) return;
+      runHubEndpoint("/api/unregister", { harnesses: [id], dryRun: false }, `Unregistering ${id} from Sopwith Camel...`);
+    });
+  });
+  els.hubInstalledList.querySelectorAll("[data-hub-uninstall]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.hubUninstall;
+      if (!window.confirm(`Uninstall ${id} CLI binary using its official uninstall command and revert Sopwith Camel config/shims?`)) return;
+      runHubEndpoint("/api/uninstall", { harnesses: [id], dryRun: false }, `Uninstalling ${id} CLI...`);
+    });
+  });
+  els.hubAvailableList.querySelectorAll("[data-hub-install]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.hubInstall;
+      runHubEndpoint("/api/install", { harnesses: [id], mode: "yolo", dryRun: false }, `Installing ${id}...`);
+    });
+  });
+}
+
+async function runHubEndpoint(url, body, pendingMsg) {
+  state.busy = true;
+  state.hubLog = pendingMsg;
+  renderAll();
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
+
+    const lines = [];
+    for (const r of payload.results || []) {
+      const statusText = r.status === "up_to_date" ? "already up to date" : r.status;
+      const detail =
+        r.error ||
+        (r.output ? r.output.replace(/\s+/g, " ").trim() : "") ||
+        (r.configResult && r.configResult.summary) ||
+        r.installCommand ||
+        statusText;
+      lines.push(`[${r.harnessId}] ${statusText}: ${detail}`);
+    }
+    if (payload.pathResult && payload.pathResult.summary) {
+      lines.push(`[path] ${payload.pathResult.summary}`);
+    }
+    if (payload.audit) {
+      lines.push(`[audit] Checked ${payload.audit.checkedFiles} target(s): ${(payload.audit.findings || []).length} finding(s), ${payload.audit.fixedCount || 0} fixed.`);
+    }
+    state.hubLog = lines.join("\n") || "Done.";
+  } catch (err) {
+    state.hubLog = `Error: ${err.message}`;
+  } finally {
+    state.busy = false;
+    await fetchState();
+  }
 }
 
 function renderStep2Role() {
@@ -320,12 +546,28 @@ function renderStep2Role() {
 }
 
 function renderStep3Followups() {
+  const installed = (state.data && state.data.installed) || {};
+  const installedAddons = installed.addons || {};
+  const installedSkills = installed.skills || {};
+
   els.followupList.innerHTML = FOLLOWUP_QUESTIONS.map((q) => {
     const isYes = Boolean(state.followups[q.id]);
+    const installedCount =
+      q.addons.filter((id) => (installedAddons[id] || []).length > 0).length +
+      q.skills.filter((id) => (installedSkills[id] || []).length > 0).length;
+    const totalItems = q.addons.length + q.skills.length;
+    const badge =
+      installedCount > 0
+        ? `<span class="installed-tag">${installedCount === totalItems ? "Already installed" : "Partially installed"}</span>`
+        : "";
     return `
       <div class="followup-card ${isYes ? "is-yes" : ""}">
         <div>
-          <div class="followup-title">${esc(q.title)}</div>
+          <div class="followup-title">
+            <span>${esc(q.title)}</span>
+            <button type="button" class="info-tip" aria-label="What is this?">?<span class="info-tip-pop">${esc(q.info || q.desc)}</span></button>
+            ${badge}
+          </div>
           <p class="followup-desc">${esc(q.desc)}</p>
         </div>
         <div class="yn-group" role="group" aria-label="${esc(q.title)}">
@@ -383,8 +625,8 @@ function renderStep5Crew() {
       const selected = state.selected.has(h.id);
       const statusText = st.installed
         ? st.yoloActive
-          ? "Installed · Autopilot"
-          : "Installed"
+          ? "Already installed · Autopilot"
+          : "Already installed"
         : "Ready to install";
       return `
         <button type="button" class="agent-tile ${selected ? "is-selected" : ""}" data-id="${esc(h.id)}" aria-pressed="${selected}">
@@ -430,7 +672,10 @@ function renderStep5Crew() {
     els.smartChips.innerHTML = recs
       .map((r) => {
         const picked = r.kind === "pack" ? state.selectedPacks.has(r.id) : state.selectedAddons.has(r.id);
-        return `<button type="button" class="smart-chip ${picked ? "is-picked" : ""}" data-kind="${esc(r.kind)}" data-id="${esc(r.id)}" title="${esc(r.reason)}">${picked ? "✓ " : "+ "}${esc(r.title)}</button>`;
+        const installedAddons = (state.data.installed && state.data.installed.addons) || {};
+        const alreadyInstalled = r.kind === "addon" && (installedAddons[r.id] || []).length > 0;
+        const suffix = alreadyInstalled ? " · Already installed" : "";
+        return `<button type="button" class="smart-chip ${picked ? "is-picked" : ""}" data-kind="${esc(r.kind)}" data-id="${esc(r.id)}" title="${esc(r.reason)}">${picked ? "✓ " : "+ "}${esc(r.title)}${suffix}</button>`;
       })
       .join("");
     els.smartChips.querySelectorAll(".smart-chip").forEach((btn) => {
@@ -443,29 +688,39 @@ function renderStep5Crew() {
 
 function renderStep6Mode() {
   const { harnesses, doctor, packs, addons, skills, scan } = state.data;
+  const statusMap = new Map(doctor.harnesses.map((h) => [h.id, h]));
   const chosen = harnesses.filter((h) => state.selected.has(h.id));
   const recIDs = new Set((scan.recommendations || []).map((r) => r.id));
 
   els.selectedSummary.innerHTML =
     `<span class="summary-label">Crew (${chosen.length}):</span>` +
     chosen
-      .map(
-        (h) => `
+      .map((h) => {
+        const st = statusMap.get(h.id) || {};
+        const badge = st.installed
+          ? `<span class="chip-status is-ok">Already installed</span>`
+          : `<span class="chip-status">New install</span>`;
+        return `
       <span class="summary-chip">
         <img src="${logoPath(h.id)}" alt="" />
         <span>${esc(h.name)}</span>
+        ${badge}
       </span>
-    `
-      )
+    `;
+      })
       .join("");
 
-  renderExtrasList(packs || [], addons || [], skills || [], recIDs);
+  els.harnessesOnlyCheck.checked = state.harnessesOnly;
+  els.addonsSection.classList.toggle("hidden", state.harnessesOnly);
+  if (!state.harnessesOnly) {
+    renderExtrasList(packs || [], addons || [], skills || [], recIDs);
+  }
 
   const mode = getMode();
   els.consentText.textContent =
     mode === "yolo"
-      ? "I understand Autopilot (YOLO) mode lets agents run commands and edit files without prompting. Existing configs are backed up automatically."
-      : "I understand Crewfitter will install the selected agents and back up any modified config files automatically.";
+      ? "I understand Autopilot mode lets agents run commands and edit files without prompting. Existing configs are backed up automatically."
+      : "I understand Sopwith Camel will install the selected agents and back up any modified config files automatically.";
   els.consentCheck.checked = state.consentChecked;
 
   const hasClaude = chosen.some((h) => h.id === "claude");
@@ -514,9 +769,16 @@ function renderExtrasList(packs, addons, skills, recIDs) {
               : g.kind === "skill"
               ? installedSkills[item.id] || []
               : [];
+          const packAllInstalled =
+            g.kind === "pack" &&
+            ((item.addons || []).length > 0 || (item.skills || []).length > 0) &&
+            (item.addons || []).every((id) => (installedAddons[id] || []).length > 0) &&
+            (item.skills || []).every((id) => (installedSkills[id] || []).length > 0);
           const installedBadge =
             installedOn.length > 0
-              ? `<span class="installed-tag">Installed (${esc(installedOn.join(", "))})</span>`
+              ? `<span class="installed-tag">Already installed (${esc(installedOn.join(", "))})</span>`
+              : packAllInstalled
+              ? `<span class="installed-tag">Already installed</span>`
               : "";
           const matchBadge = recIDs.has(item.id)
             ? `<span class="match-tag">Matched</span>`
@@ -551,6 +813,18 @@ function renderExtrasList(packs, addons, skills, recIDs) {
 function renderFooter() {
   const count = state.selected.size;
   const extras = state.selectedPacks.size + state.selectedAddons.size + state.selectedSkills.size;
+
+  if (state.step === "hub") {
+    els.footerCount.textContent = "Modify mode";
+    els.footerActions.innerHTML = `
+      <button type="button" class="btn btn-secondary" id="act-hub-wizard" ${state.busy ? "disabled" : ""}>Run fresh setup wizard</button>
+    `;
+    document.getElementById("act-hub-wizard").addEventListener("click", () => {
+      state.fromHub = false;
+      goToStep(1);
+    });
+    return;
+  }
 
   if (state.step === 1) {
     els.footerCount.textContent = "";
@@ -610,27 +884,64 @@ function renderFooter() {
   }
 
   if (state.step === 6) {
-    els.footerCount.textContent = `${count} agents · ${extras} synced extras`;
-    const label = count === 1 ? "Install 1 Agent" : `Install ${count} Agents`;
+    const statusMap = new Map(((state.data && state.data.doctor && state.data.doctor.harnesses) || []).map((h) => [h.id, h]));
+    const alreadyCount = Array.from(state.selected).filter((id) => (statusMap.get(id) || {}).installed).length;
+    const newCount = count - alreadyCount;
+    const agentSummary =
+      alreadyCount > 0 && newCount > 0
+        ? `${alreadyCount} already installed · ${newCount} new`
+        : alreadyCount === count && count > 0
+        ? `${alreadyCount} already installed`
+        : `${count} new`;
+    els.footerCount.textContent = state.harnessesOnly
+      ? `${agentSummary} · harnesses only`
+      : `${agentSummary} · ${extras} synced extras`;
+    const label = state.fromHub
+      ? "Save changes"
+      : count === 1
+      ? "Install 1 Agent"
+      : `Install ${count} Agents`;
+    const backLabel = state.fromHub ? "Back to Hub" : "Back";
     const installDisabled = count === 0 || !state.consentChecked;
     els.footerActions.innerHTML = `
-      <button type="button" class="btn btn-secondary" id="act-back-6">Back</button>
+      <button type="button" class="btn btn-secondary" id="act-back-6">${backLabel}</button>
       <button type="button" class="btn btn-secondary" id="act-preview" ${count === 0 ? "disabled" : ""}>Preview plan</button>
       <button type="button" class="btn btn-primary" id="act-install" ${installDisabled ? "disabled" : ""}>${esc(label)}</button>
     `;
-    document.getElementById("act-back-6").addEventListener("click", () => goToStep(5));
+    document.getElementById("act-back-6").addEventListener("click", () => {
+      if (state.fromHub) {
+        state.fromHub = false;
+        goToStep("hub");
+      } else {
+        goToStep(5);
+      }
+    });
     document.getElementById("act-preview").addEventListener("click", () => runInstall(true));
     document.getElementById("act-install").addEventListener("click", () => runInstall(false));
     return;
   }
 
   els.footerCount.textContent = "";
+  const doneLabel = state.fromHub ? "Back to Hub" : "Finish";
   els.footerActions.innerHTML = `
     <button type="button" class="btn btn-secondary" id="act-more" ${state.busy ? "disabled" : ""}>Back to review</button>
-    <button type="button" class="btn btn-primary" id="act-done" ${state.busy ? "disabled" : ""}>Finish</button>
+    <button type="button" class="btn btn-primary" id="act-done" ${state.busy ? "disabled" : ""}>${doneLabel}</button>
   `;
   document.getElementById("act-more").addEventListener("click", () => goToStep(6));
-  document.getElementById("act-done").addEventListener("click", () => goToStep(1));
+  document.getElementById("act-done").addEventListener("click", () => {
+    if (state.fromHub) {
+      state.fromHub = false;
+      goToStep("hub");
+    } else {
+      finishWizard();
+    }
+  });
+}
+
+function finishWizard() {
+  state.closed = true;
+  renderAll();
+  window.close();
 }
 
 async function runInstall(dryRun) {
@@ -648,45 +959,106 @@ async function runInstall(dryRun) {
     : "Downloading missing binaries, saving backups, and syncing your add-ons and skills.";
   els.nextSteps.classList.add("hidden");
   els.syncSummary.classList.add("hidden");
+  els.auditSummary.classList.add("hidden");
   els.feedbackCard.classList.add("hidden");
 
   els.installQueue.innerHTML = ids
-    .map((id) => {
+    .map((id, idx) => {
       const h = harnessByID.get(id);
+      const isFirst = idx === 0;
       return `
-        <div class="queue-row">
+        <div class="queue-row" data-queue-id="${esc(id)}">
           <div class="queue-logo logo-${esc(id)}">
             <img src="${logoPath(id)}" alt="" />
           </div>
           <div class="queue-info">
             <div class="queue-name">${esc(h ? h.name : id)}</div>
-            <div class="queue-detail">${dryRun ? "Planning..." : "Installing and configuring..."}</div>
+            <div class="queue-detail">${isFirst ? (dryRun ? "Checking plan..." : "Starting...") : "Waiting in queue..."}</div>
           </div>
-          <div class="queue-state is-busy">
-            <span class="spinner"></span>
+          <div class="queue-state ${isFirst ? "is-busy" : "is-wait"}">
+            ${isFirst ? `<span class="spinner"></span>` : `<span>Queued</span>`}
           </div>
         </div>
       `;
     })
     .join("");
 
+  const updateQueueRow = (ev) => {
+    const row = els.installQueue.querySelector(`[data-queue-id="${CSS.escape(ev.harnessId)}"]`);
+    if (!row) return;
+    const detailEl = row.querySelector(".queue-detail");
+    const stateEl = row.querySelector(".queue-state");
+    if (detailEl && ev.message) detailEl.textContent = ev.message;
+    if (!stateEl) return;
+    if (ev.stage === "done") {
+      stateEl.className = "queue-state is-ok";
+      stateEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>done</span>`;
+    } else if (ev.stage === "error") {
+      row.classList.add("is-error");
+      stateEl.className = "queue-state is-err";
+      stateEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>failed</span>`;
+    } else {
+      stateEl.className = "queue-state is-busy";
+      stateEl.innerHTML = `<span class="spinner"></span>`;
+    }
+  };
+
   try {
     const res = await fetch("/api/install", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
       body: JSON.stringify({
         harnesses: ids,
         mode: getMode(),
         dryRun,
-        packs: Array.from(state.selectedPacks),
-        addons: Array.from(state.selectedAddons),
-        skills: Array.from(state.selectedSkills),
+        packs: state.harnessesOnly ? [] : Array.from(state.selectedPacks),
+        addons: state.harnessesOnly ? [] : Array.from(state.selectedAddons),
+        skills: state.harnessesOnly ? [] : Array.from(state.selectedSkills),
       }),
     });
-    const payload = await res.json();
-    if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
 
-    renderStep7Results(payload.results || [], payload.syncResults || [], dryRun, harnessByID);
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.error || `HTTP ${res.status}`);
+    }
+
+    const ctype = res.headers.get("Content-Type") || "";
+    let payload = null;
+    if (ctype.includes("text/event-stream") && res.body) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let sep;
+        while ((sep = buf.indexOf("\n\n")) !== -1) {
+          const rawEvent = buf.slice(0, sep);
+          buf = buf.slice(sep + 2);
+          let evName = "message";
+          let evData = "";
+          for (const line of rawEvent.split("\n")) {
+            if (line.startsWith("event: ")) evName = line.slice(7).trim();
+            else if (line.startsWith("data: ")) evData += line.slice(6);
+          }
+          if (!evData) continue;
+          const parsed = JSON.parse(evData);
+          if (evName === "progress") updateQueueRow(parsed);
+          else if (evName === "phase" && parsed.message) els.step7Subtitle.textContent = parsed.message;
+          else if (evName === "error") throw new Error(parsed.error || "Install failed");
+          else if (evName === "complete") payload = parsed;
+        }
+      }
+      if (!payload) throw new Error("Install stream ended unexpectedly");
+    } else {
+      payload = await res.json();
+    }
+
+    renderStep7Results(payload.results || [], payload.syncResults || [], payload.audit || null, payload.pathResult || null, dryRun, harnessByID);
     await fetchState();
   } catch (err) {
     els.step7Title.textContent = "Something went wrong";
@@ -697,7 +1069,7 @@ async function runInstall(dryRun) {
   }
 }
 
-function renderStep7Results(results, syncResults, dryRun, harnessByID) {
+function renderStep7Results(results, syncResults, audit, pathResult, dryRun, harnessByID) {
   const failedCount = results.filter((r) => r.status === "failed" || r.error).length;
   if (failedCount > 0) {
     els.step7Title.textContent = "Finished with attention needed";
@@ -710,7 +1082,7 @@ function renderStep7Results(results, syncResults, dryRun, harnessByID) {
     els.step7Subtitle.textContent = "Your agents, MCP plugins, and shared memory skills are ready to use.";
   }
 
-  els.installQueue.innerHTML = results
+  const queueRows = results
     .map((r) => {
       const isErr = r.status === "failed" || Boolean(r.error);
       const detail = isErr
@@ -740,14 +1112,34 @@ function renderStep7Results(results, syncResults, dryRun, harnessByID) {
           </div>
         </div>
       `;
-    })
-    .join("");
+    });
+
+  if (pathResult && pathResult.summary) {
+    const pathBadge = dryRun ? "dry-run" : pathResult.changed ? "updated" : "configured";
+    queueRows.push(`
+      <div class="queue-row">
+        <div class="queue-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        </div>
+        <div class="queue-info">
+          <div class="queue-name">Shell PATH (${esc(pathResult.shell || "shell")})</div>
+          <div class="queue-detail">${esc(pathResult.summary)}</div>
+        </div>
+        <div class="queue-state is-ok">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>${esc(pathBadge)}</span>
+        </div>
+      </div>
+    `);
+  }
+
+  els.installQueue.innerHTML = queueRows.join("");
 
   if (syncResults.length > 0) {
     els.syncSummary.classList.remove("hidden");
     els.syncList.innerHTML = syncResults
       .map((s) => {
-        const badge = s.error ? "error" : s.dryRun ? "dry-run" : s.changed ? "synced" : "up to date";
+        const badge = s.error ? "error" : s.dryRun ? "dry-run" : s.changed ? "added / updated" : "up to date";
         return `
           <div class="sync-row">
             <span><strong>${esc(s.id)}</strong> <span class="opt-label">(${esc(s.kind)} -> ${esc(s.harnessId)})</span></span>
@@ -758,6 +1150,33 @@ function renderStep7Results(results, syncResults, dryRun, harnessByID) {
       .join("");
   } else {
     els.syncSummary.classList.add("hidden");
+  }
+
+  if (audit && audit.checkedFiles > 0) {
+    els.auditSummary.classList.remove("hidden");
+    const findings = audit.findings || [];
+    if (findings.length === 0) {
+      els.auditList.innerHTML = `
+        <div class="sync-row">
+          <span>Checked ${audit.checkedFiles} config &amp; skill targets</span>
+          <span class="opt-label">Clean · no bloat or broken links</span>
+        </div>
+      `;
+    } else {
+      els.auditList.innerHTML = findings
+        .map((f) => {
+          const status = f.fixed ? (f.backupId ? `auto-fixed (backup ${f.backupId})` : "auto-fixed") : f.severity;
+          return `
+            <div class="sync-row">
+              <span><strong>${esc(f.harnessId)}</strong> <span class="opt-label">${esc(f.detail)}</span></span>
+              <span class="opt-label">${esc(status)}</span>
+            </div>
+          `;
+        })
+        .join("");
+    }
+  } else {
+    els.auditSummary.classList.add("hidden");
   }
 
   const readyItems = results.filter((r) => !r.error && r.status !== "failed");
@@ -865,10 +1284,49 @@ els.consentCheck.addEventListener("change", (e) => {
   renderFooter();
 });
 
+els.harnessesOnlyCheck.addEventListener("change", (e) => {
+  state.harnessesOnly = e.target.checked;
+  renderAll();
+});
+
 els.btnDrawer.addEventListener("click", () => els.drawerBackdrop.classList.remove("hidden"));
 els.btnCloseDrawer.addEventListener("click", () => els.drawerBackdrop.classList.add("hidden"));
 els.drawerBackdrop.addEventListener("click", (e) => {
   if (e.target === els.drawerBackdrop) els.drawerBackdrop.classList.add("hidden");
+});
+
+document.getElementById("act-reopen").addEventListener("click", () => {
+  state.closed = false;
+  goToStep(1);
+});
+
+els.hubBtnAudit.addEventListener("click", () =>
+  runHubEndpoint("/api/audit", { fix: true, dryRun: false }, "Running config audit and auto-fix...")
+);
+
+els.hubBtnExtras.addEventListener("click", () => {
+  if (!state.data) return;
+  const installedHarnesses = ((state.data.doctor && state.data.doctor.harnesses) || [])
+    .filter((h) => h.installed)
+    .map((h) => h.id);
+  if (installedHarnesses.length > 0) {
+    state.selected = new Set(installedHarnesses);
+  }
+  const instAddons = Object.keys((state.data.installed && state.data.installed.addons) || {});
+  const instSkills = Object.keys((state.data.installed && state.data.installed.skills) || {});
+  if (instAddons.length > 0) state.selectedAddons = new Set(instAddons);
+  if (instSkills.length > 0) state.selectedSkills = new Set(instSkills);
+  state.fromHub = true;
+  goToStep(6);
+});
+
+els.hubBtnUpdateAll.addEventListener("click", () => {
+  if (!state.data) return;
+  const installedIDs = ((state.data.doctor && state.data.doctor.harnesses) || [])
+    .filter((h) => h.installed)
+    .map((h) => h.id);
+  if (installedIDs.length === 0) return;
+  runHubEndpoint("/api/update", { harnesses: installedIDs, dryRun: false }, `Updating ${installedIDs.join(", ")}...`);
 });
 
 fetchState();

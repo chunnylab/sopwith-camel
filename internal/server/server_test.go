@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/doctor"
-	"github.com/crewfitter/crewfitter/internal/installer"
-	"github.com/crewfitter/crewfitter/internal/registry"
-	"github.com/crewfitter/crewfitter/internal/syncer"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/doctor"
+	"github.com/sopwith-camel/sopwith-camel/internal/installer"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -28,7 +28,7 @@ func newTestServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	patcher := configpatch.NewEngine(home, store)
 	doc := doctor.NewChecker(home, patcher)
 	inst := installer.NewService(cat, patcher)
@@ -42,7 +42,7 @@ func TestStateAndStaticUI(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("Crewfitter")) {
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("Sopwith Camel")) {
 		t.Fatalf("GET / code=%d, expected embedded UI", rec.Code)
 	}
 

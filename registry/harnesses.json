@@ -7,7 +7,7 @@
       "vendor": "Anthropic",
       "description": "Terminal coding agent with native project memory, hooks, and MCP support.",
       "binary": "claude",
-      "homepage": "https://docs.anthropic.com/en/docs/claude-code",
+      "homepage": "https://code.claude.com/docs/en/setup",
       "authHint": "Run `claude` once to complete browser sign-in or set ANTHROPIC_API_KEY.",
       "refusesRoot": true,
       "install": [
@@ -19,6 +19,30 @@
         {
           "kind": "npm",
           "command": "npm install -g @anthropic-ai/claude-code",
+          "requires": ["npm"]
+        }
+      ],
+      "update": [
+        {
+          "kind": "cli",
+          "command": "claude update",
+          "requires": ["claude"]
+        },
+        {
+          "kind": "npm",
+          "command": "npm update -g @anthropic-ai/claude-code",
+          "requires": ["npm"]
+        }
+      ],
+      "uninstall": [
+        {
+          "kind": "shell",
+          "command": "rm -f ~/.local/bin/claude && rm -rf ~/.local/share/claude",
+          "requires": ["rm"]
+        },
+        {
+          "kind": "npm",
+          "command": "npm uninstall -g @anthropic-ai/claude-code",
           "requires": ["npm"]
         }
       ],
@@ -57,12 +81,26 @@
           "requires": ["curl", "bash"]
         }
       ],
+      "update": [
+        {
+          "kind": "cli",
+          "command": "agy update",
+          "requires": ["agy"]
+        }
+      ],
+      "uninstall": [
+        {
+          "kind": "shell",
+          "command": "rm -f ~/.local/bin/agy",
+          "requires": ["rm"]
+        }
+      ],
       "versionArgs": ["--version"],
       "yolo": {
         "strategy": "wrapper_shim",
-        "shimDir": "~/.crewfitter/bin",
+        "shimDir": "~/.sopwith-camel/bin",
         "yoloArgs": ["--dangerously-skip-permissions"],
-        "note": "Installs a lightweight wrapper in ~/.crewfitter/bin/agy that passes --dangerously-skip-permissions unless CREWFITTER_SAFE=1."
+        "note": "Installs a lightweight wrapper in ~/.sopwith-camel/bin/agy that passes --dangerously-skip-permissions unless SOPWITH_SAFE=1."
       }
     },
     {
@@ -79,6 +117,30 @@
           "kind": "npm",
           "command": "npm install -g @openai/codex",
           "requires": ["npm"]
+        }
+      ],
+      "update": [
+        {
+          "kind": "cli",
+          "command": "codex update",
+          "requires": ["codex"]
+        },
+        {
+          "kind": "npm",
+          "command": "npm install -g @openai/codex@latest",
+          "requires": ["npm"]
+        }
+      ],
+      "uninstall": [
+        {
+          "kind": "npm",
+          "command": "npm uninstall -g @openai/codex",
+          "requires": ["npm"]
+        },
+        {
+          "kind": "shell",
+          "command": "rm -f ~/.local/bin/codex",
+          "requires": ["rm"]
         }
       ],
       "versionArgs": ["--version"],
@@ -117,6 +179,25 @@
           "requires": ["npm"]
         }
       ],
+      "update": [
+        {
+          "kind": "cli",
+          "command": "opencode upgrade",
+          "requires": ["opencode"]
+        }
+      ],
+      "uninstall": [
+        {
+          "kind": "cli",
+          "command": "opencode uninstall",
+          "requires": ["opencode"]
+        },
+        {
+          "kind": "npm",
+          "command": "npm uninstall -g opencode-ai",
+          "requires": ["npm"]
+        }
+      ],
       "versionArgs": ["--version"],
       "yolo": {
         "strategy": "json_merge",
@@ -146,36 +227,74 @@
           "requires": ["curl", "bash"]
         }
       ],
+      "update": [
+        {
+          "kind": "cli",
+          "command": "agent update",
+          "requires": ["agent"]
+        }
+      ],
+      "uninstall": [
+        {
+          "kind": "shell",
+          "command": "rm -f ~/.local/bin/agent && rm -rf ~/.local/share/cursor-agent",
+          "requires": ["rm"]
+        }
+      ],
       "versionArgs": ["--version"],
       "yolo": {
         "strategy": "wrapper_shim",
-        "shimDir": "~/.crewfitter/bin",
+        "shimDir": "~/.sopwith-camel/bin",
         "yoloArgs": ["--yolo"],
-        "note": "Installs a lightweight wrapper in ~/.crewfitter/bin/agent that passes --yolo unless CREWFITTER_SAFE=1."
+        "note": "Installs a lightweight wrapper in ~/.sopwith-camel/bin/agent that passes --yolo unless SOPWITH_SAFE=1."
       }
     },
     {
       "id": "copilot",
       "name": "GitHub Copilot CLI",
       "vendor": "GitHub",
-      "description": "GitHub terminal coding agent integrated with GitHub repositories and workflows.",
+      "description": "GitHub terminal coding agent integrated with GitHub repositories (often bundled by default with VS Code).",
       "binary": "copilot",
-      "homepage": "https://github.com/features/copilot/cli",
+      "homepage": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
       "authHint": "Run `copilot` or `gh auth login` to authenticate with GitHub.",
       "refusesRoot": false,
       "install": [
+        {
+          "kind": "shell",
+          "command": "curl -fsSL https://gh.io/copilot-install | bash",
+          "requires": ["curl", "bash"]
+        },
         {
           "kind": "npm",
           "command": "npm install -g @github/copilot",
           "requires": ["npm"]
         }
       ],
+      "update": [
+        {
+          "kind": "cli",
+          "command": "copilot update",
+          "requires": ["copilot"]
+        }
+      ],
+      "uninstall": [
+        {
+          "kind": "npm",
+          "command": "npm uninstall -g @github/copilot",
+          "requires": ["npm"]
+        },
+        {
+          "kind": "shell",
+          "command": "rm -f ~/.local/bin/copilot",
+          "requires": ["rm"]
+        }
+      ],
       "versionArgs": ["--version"],
       "yolo": {
         "strategy": "wrapper_shim",
-        "shimDir": "~/.crewfitter/bin",
+        "shimDir": "~/.sopwith-camel/bin",
         "yoloArgs": ["--yolo"],
-        "note": "Installs a lightweight wrapper in ~/.crewfitter/bin/copilot that passes --yolo unless CREWFITTER_SAFE=1."
+        "note": "Installs a lightweight wrapper in ~/.sopwith-camel/bin/copilot that passes --yolo unless SOPWITH_SAFE=1."
       }
     }
   ]

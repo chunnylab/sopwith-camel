@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 func TestJSONMergePreservesExistingKeysAndIsIdempotent(t *testing.T) {
 	home := t.TempDir()
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	eng := NewEngine(home, store)
 
 	cat, err := registry.LoadDefault()
@@ -68,7 +68,7 @@ func TestJSONMergePreservesExistingKeysAndIsIdempotent(t *testing.T) {
 
 func TestJSONMergeRejectsMalformedExistingConfig(t *testing.T) {
 	home := t.TempDir()
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	eng := NewEngine(home, store)
 	cat, _ := registry.LoadDefault()
 	claude, _ := cat.Get("claude")
@@ -88,7 +88,7 @@ func TestJSONMergeRejectsMalformedExistingConfig(t *testing.T) {
 
 func TestTOMLUpsertPreservesSectionsAndAvoidsDuplicates(t *testing.T) {
 	home := t.TempDir()
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	eng := NewEngine(home, store)
 	cat, _ := registry.LoadDefault()
 	codex, _ := cat.Get("codex")
@@ -131,7 +131,7 @@ func TestTOMLUpsertPreservesSectionsAndAvoidsDuplicates(t *testing.T) {
 
 func TestWrapperShimCreateAndSafeRemove(t *testing.T) {
 	home := t.TempDir()
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	eng := NewEngine(home, store)
 	cat, _ := registry.LoadDefault()
 	agy, _ := cat.Get("agy")
@@ -144,17 +144,17 @@ func TestWrapperShimCreateAndSafeRemove(t *testing.T) {
 		t.Fatal("expected wrapper shim creation to report changed=true")
 	}
 
-	shimPath := filepath.Join(home, ".crewfitter", "bin", "agy")
+	shimPath := filepath.Join(home, ".sopwith-camel", "bin", "agy")
 	raw, err := os.ReadFile(shimPath)
 	if err != nil {
 		t.Fatalf("read shim: %v", err)
 	}
 	content := string(raw)
-	if !strings.Contains(content, shimMarker) || !strings.Contains(content, "--dangerously-skip-permissions") || !strings.Contains(content, "CREWFITTER_SAFE") {
+	if !strings.Contains(content, shimMarker) || !strings.Contains(content, "--dangerously-skip-permissions") || !strings.Contains(content, "SOPWITH_SAFE") {
 		t.Fatalf("unexpected shim content:\n%s", content)
 	}
 
-	// Safe mode removes the Crewfitter-managed shim cleanly.
+	// Safe mode removes the Sopwith Camel-managed shim cleanly.
 	safeRes, err := eng.Apply(agy, ModeSafe, false)
 	if err != nil {
 		t.Fatalf("Apply(safe) error = %v", err)
@@ -169,7 +169,7 @@ func TestWrapperShimCreateAndSafeRemove(t *testing.T) {
 
 func TestDryRunDoesNotWriteDisk(t *testing.T) {
 	home := t.TempDir()
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	eng := NewEngine(home, store)
 	cat, _ := registry.LoadDefault()
 	claude, _ := cat.Get("claude")

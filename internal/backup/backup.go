@@ -152,7 +152,7 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("create parent directory %s: %w", dir, err)
 	}
 
-	tmp, err := os.CreateTemp(dir, ".crewfitter-*")
+	tmp, err := os.CreateTemp(dir, ".sopwith-camel-*")
 	if err != nil {
 		return fmt.Errorf("create temp file in %s: %w", dir, err)
 	}

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	registrydata "github.com/crewfitter/crewfitter/registry"
+	registrydata "github.com/sopwith-camel/sopwith-camel/registry"
 )
 
 const (
@@ -42,6 +42,8 @@ type Harness struct {
 	AuthHint    string          `json:"authHint,omitempty"`
 	RefusesRoot bool            `json:"refusesRoot,omitempty"`
 	Install     []InstallMethod `json:"install"`
+	Update      []InstallMethod `json:"update,omitempty"`
+	Uninstall   []InstallMethod `json:"uninstall,omitempty"`
 	VersionArgs []string        `json:"versionArgs,omitempty"`
 	Yolo        YoloSpec        `json:"yolo"`
 }

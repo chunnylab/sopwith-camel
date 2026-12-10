@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 type Mode string
@@ -20,7 +20,7 @@ const (
 	ModeYolo Mode = "yolo"
 	ModeSafe Mode = "safe"
 
-	shimMarker = "# Managed by Crewfitter"
+	shimMarker = "# Managed by Sopwith Camel"
 )
 
 type Result struct {
@@ -197,7 +197,7 @@ func (e *Engine) applyWrapperShim(h registry.Harness, mode Mode, dryRun bool) (R
 			return Result{}, fmt.Errorf("read %s: %w", target, err)
 		}
 		if !strings.Contains(string(raw), shimMarker) {
-			res.Summary = fmt.Sprintf("Left non-Crewfitter binary untouched at %s", target)
+			res.Summary = fmt.Sprintf("Left non-Sopwith Camel binary untouched at %s", target)
 			return res, nil
 		}
 		res.Changed = true
@@ -218,10 +218,10 @@ func (e *Engine) applyWrapperShim(h registry.Harness, mode Mode, dryRun bool) (R
 		return res, nil
 	}
 
-	// Refuse to overwrite an existing real binary that is not a Crewfitter shim.
+	// Refuse to overwrite an existing real binary that is not a Sopwith Camel shim.
 	oldBytes, err := os.ReadFile(target)
 	if err == nil && !strings.Contains(string(oldBytes), shimMarker) {
-		return Result{}, fmt.Errorf("refusing to overwrite existing non-Crewfitter binary at %s", target)
+		return Result{}, fmt.Errorf("refusing to overwrite existing non-Sopwith Camel binary at %s", target)
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Result{}, fmt.Errorf("read %s: %w", target, err)
@@ -230,7 +230,7 @@ func (e *Engine) applyWrapperShim(h registry.Harness, mode Mode, dryRun bool) (R
 	script := renderWrapperShim(h.Binary, h.Yolo.YoloArgs)
 	changed := string(oldBytes) != script
 	res.Changed = changed
-	res.Summary = fmt.Sprintf("Install YOLO wrapper shim -> %s", target)
+	res.Summary = fmt.Sprintf("Install Autopilot wrapper shim -> %s", target)
 	if !changed || dryRun {
 		return res, nil
 	}
@@ -272,11 +272,11 @@ for dir in "${PATH_DIRS[@]}"; do
 done
 
 if [ -z "$REAL_BIN" ]; then
-  echo "crewfitter wrapper: could not find real '%s' binary in PATH" >&2
+  echo "sopwith-camel wrapper: could not find real '%s' binary in PATH" >&2
   exit 127
 fi
 
-if [ "${CREWFITTER_SAFE:-0}" = "1" ]; then
+if [ "${SOPWITH_SAFE:-0}" = "1" ]; then
   exec "$REAL_BIN" "$@"
 fi
 
@@ -403,9 +403,9 @@ func (e *Engine) InspectYoloActive(h registry.Harness) (bool, string) {
 			return false, "invalid JSON config"
 		}
 		if matchesPatch(doc, h.Yolo.YoloPatch) {
-			return true, "YOLO active in " + h.Yolo.ConfigPath
+			return true, "Autopilot active in " + h.Yolo.ConfigPath
 		}
-		return false, "Safe / custom mode in " + h.Yolo.ConfigPath
+		return false, "Default / custom mode in " + h.Yolo.ConfigPath
 
 	case registry.StrategyTOMLUpsert:
 		target := e.ExpandPath(h.Yolo.ConfigPath)
@@ -417,10 +417,10 @@ func (e *Engine) InspectYoloActive(h registry.Harness) (bool, string) {
 		for k, v := range h.Yolo.YoloToml {
 			want := fmt.Sprintf("%s = %q", k, v)
 			if !strings.Contains(text, want) {
-				return false, "Safe / custom mode in " + h.Yolo.ConfigPath
+				return false, "Default / custom mode in " + h.Yolo.ConfigPath
 			}
 		}
-		return true, "YOLO active in " + h.Yolo.ConfigPath
+		return true, "Autopilot active in " + h.Yolo.ConfigPath
 
 	case registry.StrategyWrapperShim:
 		target := filepath.Join(e.ExpandPath(h.Yolo.ShimDir), h.Binary)
@@ -429,7 +429,7 @@ func (e *Engine) InspectYoloActive(h registry.Harness) (bool, string) {
 			return false, "wrapper shim not installed"
 		}
 		if strings.Contains(string(raw), shimMarker) {
-			return true, "YOLO wrapper active at " + target
+			return true, "Autopilot wrapper active at " + target
 		}
 		return false, "native binary (no wrapper)"
 	default:

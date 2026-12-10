@@ -4,15 +4,17 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"strings"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/doctor"
-	"github.com/crewfitter/crewfitter/internal/installer"
-	"github.com/crewfitter/crewfitter/internal/registry"
-	"github.com/crewfitter/crewfitter/internal/scanner"
-	"github.com/crewfitter/crewfitter/internal/syncer"
-	"github.com/crewfitter/crewfitter/ui"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configaudit"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/doctor"
+	"github.com/sopwith-camel/sopwith-camel/internal/installer"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/scanner"
+	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
+	"github.com/sopwith-camel/sopwith-camel/ui"
 )
 
 type Server struct {
@@ -51,6 +53,10 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/state", s.handleState)
 	mux.HandleFunc("/api/install", s.handleInstall)
+	mux.HandleFunc("/api/update", s.handleUpdate)
+	mux.HandleFunc("/api/unregister", s.handleUnregister)
+	mux.HandleFunc("/api/uninstall", s.handleUninstall)
+	mux.HandleFunc("/api/audit", s.handleAudit)
 	mux.HandleFunc("/api/sync", s.handleSync)
 	mux.HandleFunc("/api/rollback", s.handleRollback)
 
@@ -118,19 +124,51 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	wantsStream := strings.Contains(r.Header.Get("Accept"), "text/event-stream")
+	var flusher http.Flusher
+	if wantsStream {
+		if f, ok := w.(http.Flusher); ok {
+			flusher = f
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Connection", "keep-alive")
+		} else {
+			wantsStream = false
+		}
+	}
+
+	emitSSE := func(event string, payload any) {
+		if !wantsStream || flusher == nil {
+			return
+		}
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		_, _ = w.Write([]byte("event: " + event + "\ndata: " + string(b) + "\n\n"))
+		flusher.Flush()
+	}
+
 	results, err := s.installer.Install(r.Context(), installer.Request{
 		HarnessIDs:     req.Harnesses,
 		Mode:           req.Mode,
 		DryRun:         req.DryRun,
 		ForceReinstall: req.ForceReinstall,
-	}, nil)
+	}, func(ev installer.Event) {
+		emitSSE("progress", ev)
+	})
 	if err != nil {
+		if wantsStream {
+			emitSSE("error", map[string]string{"error": err.Error()})
+			return
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
 	var syncResults []syncer.SyncItem
 	if (len(req.Packs) > 0 || len(req.Addons) > 0 || len(req.Skills) > 0) && s.syncer != nil {
+		emitSSE("phase", map[string]string{"stage": "sync", "message": "Syncing MCP plugins and workflow skills..."})
 		syncResults, err = s.syncer.Sync(syncer.Request{
 			HarnessIDs: req.Harnesses,
 			PackIDs:    req.Packs,
@@ -139,15 +177,139 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 			DryRun:     req.DryRun,
 		})
 		if err != nil {
+			if wantsStream {
+				emitSSE("error", map[string]string{"error": err.Error()})
+				return
+			}
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	emitSSE("phase", map[string]string{"stage": "audit", "message": "Auditing configs for duplicates or broken links..."})
+	auditRep := configaudit.NewEngine(s.homeDir, s.addons, s.backups).Run(configaudit.Options{
+		Fix:    !req.DryRun,
+		DryRun: req.DryRun,
+	})
+
+	var pathResult *configpatch.PathResult
+	if req.Mode != configpatch.ModeSafe && s.usesWrapperShim(req.Harnesses) {
+		emitSSE("phase", map[string]string{"stage": "path", "message": "Checking shell PATH for wrapper shims..."})
+		pr, err := configpatch.NewEngine(s.homeDir, s.backups).EnsureShimPath("", req.DryRun)
+		if err != nil {
+			if wantsStream {
+				emitSSE("error", map[string]string{"error": "configure PATH: " + err.Error()})
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "configure PATH: "+err.Error())
+			return
+		}
+		pathResult = &pr
+	}
+
+	finalPayload := map[string]any{
 		"results":     results,
 		"syncResults": syncResults,
+		"audit":       auditRep,
+		"pathResult":  pathResult,
+	}
+	if wantsStream {
+		emitSSE("complete", finalPayload)
+		return
+	}
+	writeJSON(w, http.StatusOK, finalPayload)
+}
+
+func (s *Server) usesWrapperShim(ids []string) bool {
+	for _, id := range ids {
+		if h, ok := s.catalog.Get(id); ok && h.Yolo.Strategy == registry.StrategyWrapperShim {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Harnesses []string `json:"harnesses"`
+		DryRun    bool     `json:"dryRun"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+		return
+	}
+	results, err := s.installer.Update(r.Context(), req.Harnesses, req.DryRun)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+func (s *Server) handleUnregister(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Harnesses []string `json:"harnesses"`
+		DryRun    bool     `json:"dryRun"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+		return
+	}
+	results, err := s.installer.Unregister(r.Context(), req.Harnesses, req.DryRun)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+func (s *Server) handleUninstall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Harnesses []string `json:"harnesses"`
+		DryRun    bool     `json:"dryRun"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+		return
+	}
+	results, err := s.installer.Uninstall(r.Context(), req.Harnesses, req.DryRun)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+}
+
+func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Fix    bool `json:"fix"`
+		DryRun bool `json:"dryRun"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request JSON: "+err.Error())
+		return
+	}
+	rep := configaudit.NewEngine(s.homeDir, s.addons, s.backups).Run(configaudit.Options{
+		Fix:    req.Fix,
+		DryRun: req.DryRun,
 	})
+	writeJSON(w, http.StatusOK, map[string]any{"audit": rep})
 }
 
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +330,14 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"syncResults": items})
+	auditRep := configaudit.NewEngine(s.homeDir, s.addons, s.backups).Run(configaudit.Options{
+		Fix:    !req.DryRun,
+		DryRun: req.DryRun,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"syncResults": items,
+		"audit":       auditRep,
+	})
 }
 
 func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {

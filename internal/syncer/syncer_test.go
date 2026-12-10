@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 func TestSyncPackAcrossAllSixTier1Harnesses(t *testing.T) {
@@ -17,7 +17,7 @@ func TestSyncPackAcrossAllSixTier1Harnesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := backup.NewStore(filepath.Join(home, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
 	eng := NewEngine(home, ac, store)
 
 	// Pre-seed Claude config with unrelated keys to prove preservation.
@@ -173,5 +173,53 @@ func TestSyncMemoryMCPInjectsAbsoluteEnvAndInspectInstalledFindsIt(t *testing.T)
 	}
 	if len(rep.Skills["frontend-craft"]) != 3 {
 		t.Fatalf("InspectInstalled frontend-craft = %v, want 3 harnesses", rep.Skills["frontend-craft"])
+	}
+}
+
+func TestSyncPreservesExistingAlias(t *testing.T) {
+	home := t.TempDir()
+	cat, err := registry.LoadDefaultAddons()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups"))
+	eng := NewEngine(home, cat, store)
+
+	// Pre-populate claude and codex with un-suffixed "github" alias.
+	claudeCfg := `{"mcpServers":{"github":{"command":"npx","args":["custom-github"]}}}`
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(claudeCfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	codexCfg := "[mcp_servers.github]\ncommand = \"npx\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte(codexCfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	items, err := eng.Sync(Request{
+		HarnessIDs: []string{"claude", "codex"},
+		AddonIDs:   []string{"github-mcp"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Error != "" {
+			t.Fatalf("unexpected error: %v", it.Error)
+		}
+		if it.Changed {
+			t.Fatalf("expected existing alias to prevent duplicate write for %s, got changed=true", it.HarnessID)
+		}
+	}
+
+	gotClaude, _ := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if strings.Contains(string(gotClaude), "github-mcp") {
+		t.Fatalf("claude config should not contain duplicate github-mcp:\n%s", gotClaude)
+	}
+	gotCodex, _ := os.ReadFile(filepath.Join(home, ".codex", "config.toml"))
+	if strings.Contains(string(gotCodex), "github-mcp") {
+		t.Fatalf("codex config should not contain duplicate github-mcp:\n%s", gotCodex)
 	}
 }

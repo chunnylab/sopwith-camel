@@ -14,19 +14,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/doctor"
-	"github.com/crewfitter/crewfitter/internal/installer"
-	"github.com/crewfitter/crewfitter/internal/registry"
-	"github.com/crewfitter/crewfitter/internal/scanner"
-	"github.com/crewfitter/crewfitter/internal/server"
-	"github.com/crewfitter/crewfitter/internal/syncer"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configaudit"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/doctor"
+	"github.com/sopwith-camel/sopwith-camel/internal/installer"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/scanner"
+	"github.com/sopwith-camel/sopwith-camel/internal/server"
+	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
 )
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintf(os.Stderr, "crewfitter: %v\n", err)
+		fmt.Fprintf(os.Stderr, "sopwith-camel: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -49,11 +50,12 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	store := backup.NewStore(filepath.Join(homeDir, ".crewfitter", "backups"))
+	store := backup.NewStore(filepath.Join(homeDir, ".sopwith-camel", "backups"))
 	patcher := configpatch.NewEngine(homeDir, store)
 	doc := doctor.NewChecker(homeDir, patcher)
 	inst := installer.NewService(cat, patcher)
 	syncEng := syncer.NewEngine(homeDir, addons, store)
+	auditEng := configaudit.NewEngine(homeDir, addons, store)
 
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return runGUI(args, cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
@@ -72,16 +74,24 @@ func run(args []string) error {
 	case "doctor":
 		return runDoctor(cat, doc)
 	case "install":
-		return runInstall(rest, inst)
+		return runInstall(rest, cat, patcher, inst)
+	case "update":
+		return runUpdateOrUninstall("update", rest, inst)
+	case "unregister":
+		return runUpdateOrUninstall("unregister", rest, inst)
+	case "uninstall":
+		return runUpdateOrUninstall("uninstall", rest, inst)
 	case "sync":
-		return runSync(rest, syncEng)
+		return runSync(rest, syncEng, auditEng)
+	case "audit":
+		return runAudit(rest, auditEng)
 	case "rollback":
 		return runRollback(rest, store)
 	case "help", "-h", "--help":
 		printUsage()
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (run 'crewfitter help')", cmd)
+		return fmt.Errorf("unknown command %q (run 'sopwith-camel help')", cmd)
 	}
 }
 
@@ -109,7 +119,7 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
 
-	fmt.Printf("Crewfitter GUI running at http://%s\nPress Ctrl+C to stop.\n", ln.Addr().String())
+	fmt.Printf("Sopwith Camel GUI running at http://%s\nPress Ctrl+C to stop.\n", ln.Addr().String())
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -170,7 +180,7 @@ func runScan(workspaceDir, homeDir string) error {
 
 func runDoctor(cat *registry.Catalog, doc *doctor.Checker) error {
 	rep := doc.CheckAll(context.Background(), cat)
-	fmt.Printf("Platform: %s/%s | Root: %v | ~/.crewfitter/bin in PATH: %v\n\n", rep.OS, rep.Arch, rep.IsRoot, rep.LocalBinInPath)
+	fmt.Printf("Platform: %s/%s | Root: %v | ~/.sopwith-camel/bin in PATH: %v\n\n", rep.OS, rep.Arch, rep.IsRoot, rep.LocalBinInPath)
 	for _, h := range rep.Harnesses {
 		instState := "missing"
 		if h.Installed {
@@ -185,7 +195,7 @@ func runDoctor(cat *registry.Catalog, doc *doctor.Checker) error {
 	return nil
 }
 
-func runInstall(args []string, inst *installer.Service) error {
+func runInstall(args []string, cat *registry.Catalog, patcher *configpatch.Engine, inst *installer.Service) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "preview install commands and config changes without writing")
 	mode := fs.String("mode", string(configpatch.ModeYolo), "permission mode: yolo or safe")
@@ -196,7 +206,7 @@ func runInstall(args []string, inst *installer.Service) error {
 
 	ids := fs.Args()
 	if len(ids) == 0 {
-		return fmt.Errorf("usage: crewfitter install [--dry-run] [--mode yolo|safe] <harness-id...>")
+		return fmt.Errorf("usage: sopwith-camel install [--dry-run] [--mode yolo|safe] <harness-id...>")
 	}
 
 	results, err := inst.Install(context.Background(), installer.Request{
@@ -217,13 +227,69 @@ func runInstall(args []string, inst *installer.Service) error {
 			failed++
 		}
 	}
+	if configpatch.Mode(*mode) != configpatch.ModeSafe && hasWrapperShimHarness(cat, ids) {
+		pr, pathErr := patcher.EnsureShimPath("", *dryRun)
+		if pathErr != nil {
+			return pathErr
+		}
+		fmt.Printf("[path] %s\n", pr.Summary)
+	}
 	if failed > 0 {
 		return fmt.Errorf("%d harness(es) failed", failed)
 	}
 	return nil
 }
 
-func runSync(args []string, syncEng *syncer.Engine) error {
+func hasWrapperShimHarness(cat *registry.Catalog, ids []string) bool {
+	for _, id := range ids {
+		if h, ok := cat.Get(id); ok && h.Yolo.Strategy == registry.StrategyWrapperShim {
+			return true
+		}
+	}
+	return false
+}
+
+func runUpdateOrUninstall(action string, args []string, inst *installer.Service) error {
+	fs := flag.NewFlagSet(action, flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "preview commands without executing")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ids := fs.Args()
+	if len(ids) == 0 {
+		return fmt.Errorf("usage: sopwith-camel %s [--dry-run] <harness-id...>", action)
+	}
+	var (
+		results []installer.ItemResult
+		err     error
+	)
+	switch action {
+	case "update":
+		results, err = inst.Update(context.Background(), ids, *dryRun)
+	case "unregister":
+		results, err = inst.Unregister(context.Background(), ids, *dryRun)
+	default:
+		results, err = inst.Uninstall(context.Background(), ids, *dryRun)
+	}
+	if err != nil {
+		return err
+	}
+	var failed int
+	for _, r := range results {
+		if r.Status == "failed" || r.Error != "" {
+			failed++
+			fmt.Printf("[%s] FAILED: %s\n", r.HarnessID, r.Error)
+		} else {
+			fmt.Printf("[%s] %s: %s\n", r.HarnessID, r.Status, r.InstallCommand)
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d harness(es) failed", failed)
+	}
+	return nil
+}
+
+func runSync(args []string, syncEng *syncer.Engine, auditEng *configaudit.Engine) error {
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "preview MCP and skill sync without writing")
 	to := fs.String("to", "claude,agy", "comma-separated target harness IDs")
@@ -251,6 +317,36 @@ func runSync(args []string, syncEng *syncer.Engine) error {
 			state = "error: " + it.Error
 		}
 		fmt.Printf("[%s:%s -> %s] (%s) %s\n", it.Kind, it.ID, it.HarnessID, state, it.Summary)
+	}
+	if !*dryRun && auditEng != nil {
+		rep := auditEng.Run(configaudit.Options{Fix: true})
+		if len(rep.Findings) > 0 {
+			fmt.Printf("Post-sync audit: %d finding(s), %d auto-fixed (backups saved).\n", len(rep.Findings), rep.FixedCount)
+		}
+	}
+	return nil
+}
+
+func runAudit(args []string, auditEng *configaudit.Engine) error {
+	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
+	fix := fs.Bool("fix", false, "auto-fix duplicate aliases, duplicate TOML sections, and broken symlinks (saves backups first)")
+	dryRun := fs.Bool("dry-run", false, "check without modifying files")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	rep := auditEng.Run(configaudit.Options{Fix: *fix, DryRun: *dryRun})
+	fmt.Printf("Checked %d config/skill target(s): %d finding(s), %d fixed.\n", rep.CheckedFiles, len(rep.Findings), rep.FixedCount)
+	for _, f := range rep.Findings {
+		status := "found"
+		if f.Fixed {
+			status = "fixed"
+		}
+		extra := ""
+		if f.BackupID != "" {
+			extra = fmt.Sprintf(" [backup=%s]", f.BackupID)
+		}
+		fmt.Printf("  [%s] %s (%s): %s%s\n", status, f.HarnessID, f.Kind, f.Detail, extra)
 	}
 	return nil
 }
@@ -301,16 +397,17 @@ func joinOrNone(items []string) string {
 }
 
 func printUsage() {
-	fmt.Print(`Crewfitter: GUI-first outfitter for AI coding agent harnesses.
+	fmt.Print(`Sopwith Camel: GUI-first outfitter for AI coding agent harnesses.
 
 Usage:
-  crewfitter [--bind 127.0.0.1] [--port 4242]   Start local Installer GUI (default)
-  crewfitter list                               List Tier 1 harnesses
-  crewfitter packs                              List Role Packs and MCP add-ons
-  crewfitter scan                               Scan machine and workspace for recommendations
-  crewfitter doctor                             Verify installed harnesses and YOLO status
-  crewfitter install [--dry-run] [--mode yolo|safe] <id...>
-  crewfitter sync [--dry-run] --to claude,agy [--pack frontend-pack] [--addon aws-mcp]
-  crewfitter rollback [snapshot-id]             List or restore config backups
+  sopwith-camel [--bind 127.0.0.1] [--port 4242]   Start local Installer GUI (default)
+  sopwith-camel list                               List Tier 1 harnesses
+  sopwith-camel packs                              List Role Packs and MCP add-ons
+  sopwith-camel scan                               Scan machine and workspace for recommendations
+  sopwith-camel doctor                             Verify installed harnesses and YOLO status
+  sopwith-camel install [--dry-run] [--mode yolo|safe] <id...>
+  sopwith-camel sync [--dry-run] --to claude,agy [--pack frontend-pack] [--addon aws-mcp]
+  sopwith-camel audit [--fix] [--dry-run]          Check and auto-fix config bloat or broken symlinks
+  sopwith-camel rollback [snapshot-id]             List or restore config backups
 `)
 }

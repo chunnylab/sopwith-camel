@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 type HarnessStatus struct {
@@ -53,7 +53,7 @@ func NewChecker(homeDir string, patcher *configpatch.Engine) *Checker {
 
 func (c *Checker) CheckAll(ctx context.Context, cat *registry.Catalog) Report {
 	isRoot := c.isRoot()
-	localBin := filepath.Join(c.homeDir, ".crewfitter", "bin")
+	localBin := filepath.Join(c.homeDir, ".sopwith-camel", "bin")
 	rep := Report{
 		OS:             runtime.GOOS,
 		Arch:           runtime.GOARCH,

@@ -3,40 +3,72 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Crewfitter Installer</title>
+  <title>Sopwith Camel — AI Coding Agent Hub</title>
+  <link rel="icon" type="image/jpeg" href="/icons/logo.jpg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="stage">
-    <div class="installer-window" role="application" aria-label="Crewfitter Installer">
-      <header class="window-header">
+    <div class="installer-window" role="application" aria-label="Sopwith Camel">
+      <header class="window-header" id="window-header">
         <div class="brand">
-          <div class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-              <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-            </svg>
+          <div class="brand-icon">
+            <img src="/icons/logo.jpg" alt="Sopwith Camel" />
           </div>
-          <span class="brand-name">Crewfitter</span>
+          <span class="brand-name">Sopwith Camel</span>
         </div>
 
-        <div class="step-indicator" id="step-indicator" aria-live="polite">Step 1 of 7 · Welcome</div>
+        <a class="author-link" href="https://github.com/chunnylab" target="_blank" rel="noopener noreferrer" aria-label="chunnylab on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+          </svg>
+          <span>by chunnylab</span>
+        </a>
       </header>
-      <div class="progress-track" aria-hidden="true">
+      <div class="progress-track" id="progress-track" aria-hidden="true">
         <div class="progress-fill" id="progress-fill" style="width: 14.28%"></div>
       </div>
 
       <main class="window-body">
+        <!-- MANAGE / MODIFY HUB (SHOWN WHEN AGENTS ARE ALREADY INSTALLED) -->
+        <section class="step-view hidden" id="step-hub">
+          <div class="hub-header">
+            <div>
+              <h1>Manage your crew</h1>
+              <p>Update, switch permission modes, add or uninstall agents using official CLI commands.</p>
+            </div>
+            <div class="hub-header-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="hub-btn-audit">Run Config Audit</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="hub-btn-extras">Modify MCPs &amp; Skills</button>
+            </div>
+          </div>
+
+          <div class="hub-stats" id="hub-stats"></div>
+          <div class="hub-log hidden" id="hub-log" role="status" aria-live="polite"></div>
+
+          <div class="hub-section">
+            <div class="hub-section-head">
+              <h2>Installed agents</h2>
+              <button type="button" class="btn btn-primary btn-sm" id="hub-btn-update-all">Update all</button>
+            </div>
+            <div class="hub-list" id="hub-installed-list"></div>
+          </div>
+
+          <div class="hub-section hidden" id="hub-available-section">
+            <div class="hub-section-head">
+              <h2>Add more agents</h2>
+            </div>
+            <div class="hub-list" id="hub-available-list"></div>
+          </div>
+        </section>
+
         <!-- STEP 1: WELCOME -->
         <section class="step-view" id="step-1">
           <div class="welcome-hero">
-            <div class="welcome-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-                <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-              </svg>
+            <div class="welcome-mark">
+              <img src="/icons/logo.jpg" alt="Sopwith Camel" />
             </div>
-            <h1>Welcome to Crewfitter</h1>
+            <h1>Welcome to Sopwith Camel</h1>
             <p class="welcome-lead">
               Set up AI coding agents, MCP plugins, and shared workflow skills for your machine in a few guided steps.
             </p>
@@ -131,7 +163,7 @@
                 </div>
                 <span class="rec-badge">Recommended</span>
               </div>
-              <div class="mode-title">Autopilot (YOLO)</div>
+              <div class="mode-title">Autopilot</div>
               <p class="mode-desc">Agents edit files and run commands right away without stopping to ask for every step.</p>
             </label>
 
@@ -151,7 +183,15 @@
 
           <div class="selected-summary" id="selected-summary"></div>
 
-          <div class="addons-section">
+          <label class="harnesses-only-box" id="harnesses-only-box">
+            <input type="checkbox" id="harnesses-only-check" />
+            <div>
+              <strong>Just install harnesses only (skip MCP plugins &amp; workflow skills)</strong>
+              <span>Recommended if you only want the CLI tools and prefer not to add extra MCP servers or skills yet.</span>
+            </div>
+          </label>
+
+          <div class="addons-section" id="addons-section">
             <div class="addons-top">
               <div>
                 <h2>Packs, MCP plugins &amp; skills</h2>
@@ -174,10 +214,10 @@
           </label>
 
           <div class="notice notice-warn hidden" id="notice-root" role="alert">
-            <strong>Running as root.</strong> Claude Code refuses Autopilot mode under root or sudo. Run Crewfitter as your regular user account.
+            <strong>Running as root.</strong> Claude Code refuses Autopilot mode under root or sudo. Run Sopwith Camel as your regular user account.
           </div>
           <div class="notice notice-info hidden" id="notice-path" role="status">
-            <strong>One quick PATH note:</strong> Add <code>export PATH="$HOME/.crewfitter/bin:$PATH"</code> to your shell profile so wrapper shims activate automatically.
+            <strong>Automatic PATH setup:</strong> Sopwith Camel will add <code>$HOME/.sopwith-camel/bin</code> to your shell profile (with automatic backup) so wrapper shims activate in new terminals.
           </div>
         </section>
 
@@ -195,6 +235,11 @@
             <div class="sync-list" id="sync-list"></div>
           </div>
 
+          <div class="sync-summary hidden" id="audit-summary">
+            <h2>Config integrity check</h2>
+            <div class="sync-list" id="audit-list"></div>
+          </div>
+
           <div class="next-steps hidden" id="next-steps">
             <h2>Ready to launch</h2>
             <p>Open any terminal and start your agent directly:</p>
@@ -209,6 +254,20 @@
             <a class="btn btn-secondary btn-sm" id="feedback-link" href="https://docs.google.com/forms/" target="_blank" rel="noopener noreferrer">
               Send feedback
             </a>
+          </div>
+        </section>
+
+        <!-- CLOSED / FINISHED VIEW -->
+        <section class="step-view hidden" id="step-closed">
+          <div class="closed-screen">
+            <div class="closed-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <h1>All set. You can close this tab.</h1>
+            <p>Your crew, MCP plugins, and skills are ready. If your browser kept this tab open, you can close it safely now.</p>
+            <button type="button" class="btn btn-secondary" id="act-reopen">Start another setup</button>
           </div>
         </section>
       </main>
@@ -240,7 +299,7 @@
         </div>
         <div class="drawer-section">
           <h3>Config Snapshots</h3>
-          <p class="drawer-hint">Crewfitter saves a backup before changing any config file. Click Restore to undo.</p>
+          <p class="drawer-hint">Sopwith Camel saves a backup before changing any config file. Click Restore to undo.</p>
           <div class="backup-list" id="backup-list"></div>
         </div>
       </div>

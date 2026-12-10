@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/crewfitter/crewfitter/internal/backup"
-	"github.com/crewfitter/crewfitter/internal/configpatch"
-	"github.com/crewfitter/crewfitter/internal/registry"
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
+	"github.com/sopwith-camel/sopwith-camel/internal/registry"
 )
 
 func TestCheckAllReportsInstalledAndYoloStatus(t *testing.T) {
@@ -17,7 +17,7 @@ func TestCheckAllReportsInstalledAndYoloStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, ".crewfitter", "backups")))
+	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, ".sopwith-camel", "backups")))
 	claude, _ := cat.Get("claude")
 	if _, err := patcher.Apply(claude, configpatch.ModeYolo, false); err != nil {
 		t.Fatal(err)
