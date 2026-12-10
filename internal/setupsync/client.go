@@ -15,7 +15,7 @@ import (
 )
 
 // DefaultServer is where the hosted Setup Sync service will live.
-const DefaultServer = "https://sync.sopwithcamel.dev"
+const DefaultServer = "https://sync.chunnylab.com"
 
 // Config is the local client state in ~/.sopwith-camel/setup-sync.json.
 type Config struct {

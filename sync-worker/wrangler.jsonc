@@ -1,0 +1,14 @@
+{
+  "name": "sopwith-camel-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "routes": [{ "pattern": "sync.chunnylab.com", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sopwith-camel-sync",
+      "database_id": "4fb19d71-8240-454d-aeb8-105c26b6dcb5",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "sopwith-camel-sync",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --ip 0.0.0.0",
+    "deploy": "wrangler deploy"
+  }
+}

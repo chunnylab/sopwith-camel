@@ -163,9 +163,9 @@ Setup Sync carries your agent list, permission modes, MCP add-ons, and skills to
 - **No silent overwrites**: if another machine pushed since your last sync, `setup push` stops and asks you to `setup pull` first (or use `--force`).
 - **Passphrase input**: set `SOPWITH_PASSPHRASE` for scripts, otherwise you are prompted.
 
-### Running your own Setup Sync server
+### Hosted service and self-hosting
 
-The server is part of the same binary and stores licenses (hashed) and encrypted snapshots on disk.
+By default `setup login` talks to `https://sync.chunnylab.com` (see [sync-worker](sync-worker/README.md) for the Cloudflare Worker that powers it, including the Stripe setup). You can also run the same API from the Go binary:
 
 ```bash
 ./sopwith-camel setup license --data ./setup-sync-data --days 365 --note "customer@example.com"
