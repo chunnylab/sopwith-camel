@@ -340,12 +340,12 @@ function handleLanding(req: Request): Response {
 		return json({ service: 'sopwith-camel-sync', ok: true });
 	}
 	return page(
-		'Sopwith Camel — Open-Source AI Agent Hub & Setup Sync',
-		`<h1>Open-source setup for your AI coding agents.</h1>` +
-			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Free and open source under MIT.</p>` +
+		'Sopwith Camel — Autopilot-First AI Coding Agent Setup',
+		`<h1>Every AI coding agent on Autopilot in one step.</h1>` +
+			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in seconds. Skip manual config edits and start coding right away. Free and open source (MIT).</p>` +
 			`<div class="hero-actions">` +
-			`<a class="btn btn-primary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
-			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Guide</a>` +
+			`<a class="btn btn-primary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Quick Install</a>` +
+			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">GitHub</a>` +
 			`<a class="btn btn-secondary" href="/portal">Customer Portal</a>` +
 			`</div>` +
 			`<div class="trust-grid">` +
