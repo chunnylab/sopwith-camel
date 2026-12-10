@@ -255,7 +255,7 @@ async function sendLicenseEmail(env: Env, to: string, key: string, expiresAt: nu
 		body: JSON.stringify({
 			from,
 			to: [to],
-			subject: 'Your Sopwith Camel Pro License Key',
+			subject: 'Your Sopwith Camel Plus License Key',
 			text:
 				`Thank you for supporting Sopwith Camel!\n\n` +
 				`License key: ${key}\nValid until: ${exp}\n\n` +
@@ -340,11 +340,11 @@ function handleLanding(req: Request): Response {
 		return json({ service: 'sopwith-camel-sync', ok: true });
 	}
 	return page(
-		'Sopwith Camel — AI Coding Agent Hub & Setup Sync',
+		'Sopwith Camel Plus — AI Coding Agent Hub & Setup Sync',
 		`<h1>One home for your AI coding agents.</h1>` +
 			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Core CLI &amp; Web Hub are free forever.</p>` +
 			`<div class="hero-actions">` +
-			`<a class="btn btn-primary" href="/checkout?plan=yearly">Try Pro free for 7 days</a>` +
+			`<a class="btn btn-primary" href="/checkout?plan=yearly">Try Plus free for 7 days</a>` +
 			`<a class="btn btn-secondary" href="/portal">Customer Portal</a>` +
 			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
 			`</div>` +
@@ -362,7 +362,7 @@ function handleLanding(req: Request): Response {
 			`<li><span class="ck">✓</span>MCP add-ons &amp; workflow skills sync</li>` +
 			`<li><span class="ck">✓</span>Customer Portal access</li>` +
 			`</ul><a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Free</a></div>` +
-			`<div class="card card-pro"><span class="pop-tag">MOST POPULAR</span><h2>Pro</h2>` +
+			`<div class="card card-pro"><span class="pop-tag">MOST POPULAR</span><h2>Plus</h2>` +
 			`<div class="price-row"><span class="strike" id="pro-strike">$1.00</span><span class="price-big" id="pro-price">$0.42</span><span class="price-sub">/ mo</span></div>` +
 			`<p class="muted" id="pro-bill-note">Billed <strong>$5/year</strong> (regularly $10) · Try free for 7 days · <strong>Cancel anytime</strong></p>` +
 			`<ul class="ul-clean">` +
@@ -373,7 +373,7 @@ function handleLanding(req: Request): Response {
 			`</ul><a class="btn btn-primary" id="pro-cta" href="/checkout?plan=yearly">Start 7-day free trial · Cancel anytime</a></div>` +
 			`</div>` +
 			`<h2>Compare plans</h2>` +
-			`<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Free ($0)</th><th class="pro-col">Pro (from $0.42/mo · billed yearly)</th></tr></thead><tbody>` +
+			`<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Free ($0)</th><th class="pro-col">Plus (from $0.42/mo · billed yearly)</th></tr></thead><tbody>` +
 			`<tr class="grp-row"><td colspan="3">Core CLI &amp; Account</td></tr>` +
 			`<tr><td>Install, update &amp; uninstall Tier 1 agents</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
 			`<tr><td>Autopilot (<code>yolo</code>) &amp; Safe permission modes</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
@@ -387,11 +387,11 @@ function handleLanding(req: Request): Response {
 			`<div class="trust-grid">` +
 			`<div class="trust-item"><h3>Zero-Knowledge Sync</h3><p class="muted">Snapshots are encrypted on your machine with PBKDF2-SHA256 + AES-256-GCM before upload. We never see your keys or configs.</p></div>` +
 			`<div class="trust-item"><h3>No Project Git Needed</h3><p class="muted">Setup Sync only carries your agent list, MCP plugins, skills, and permission modes. Your project code stays untouched.</p></div>` +
-			`<div class="trust-item"><h3>Cancel Anytime</h3><p class="muted">Try free for 7 days. Cancel during the trial and pay $0, while keeping full Pro access until day 7.</p></div>` +
+			`<div class="trust-item"><h3>Cancel Anytime</h3><p class="muted">Try free for 7 days. Cancel during the trial and pay $0, while keeping full Plus access until day 7.</p></div>` +
 			`</div>` +
 			`<h2>FAQ</h2>` +
 			`<details><summary>How does the 7-day free trial and cancellation work?</summary><p>Start checkout with Stripe and pay $0 today. If you cancel anytime during the 7-day trial, you are never charged and your license remains valid until the end of your 7-day trial period.</p></details>` +
-			`<details><summary>How much is Pro after the trial?</summary><p>Choose Yearly at $5/year ($0.42/mo) or Quarterly at $3 every 3 months ($1.00/mo). Cancel anytime from the Stripe Billing link in Customer Portal.</p></details>` +
+			`<details><summary>How much is Plus after the trial?</summary><p>Choose Yearly at $5/year ($0.42/mo) or Quarterly at $3 every 3 months ($1.00/mo). Cancel anytime from the Stripe Billing link in Customer Portal.</p></details>` +
 			`<details><summary>Does Setup Sync upload my project files or chat history?</summary><p>No. It only snapshots installed agent IDs, Autopilot/Safe mode, MCP add-ons, and skill IDs.</p></details>` +
 			`<script>` +
 			`(function(){var q=document.getElementById('bill-q'),y=document.getElementById('bill-y'),s=document.getElementById('pro-strike'),p=document.getElementById('pro-price'),n=document.getElementById('pro-bill-note'),c=document.getElementById('pro-cta');` +
@@ -439,7 +439,7 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 		return page(
 			'Sopwith Camel — Customer Portal',
 			`<h1>Customer Portal</h1>` +
-				`<p class="lead">Manage your Sopwith Camel Pro license, check Setup Sync status, rotate keys, or manage Stripe billing.</p>` +
+				`<p class="lead">Manage your Sopwith Camel Plus license, check Setup Sync status, rotate keys, or manage Stripe billing.</p>` +
 				`<form class="card" method="POST" action="/portal" style="max-width:32rem">` +
 				`<label for="portal-key"><strong>License Key</strong></label>` +
 				`<input id="portal-key" type="password" name="key" placeholder="sc_..." required />` +
@@ -519,7 +519,7 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 		'My Products — Sopwith Camel',
 		`<h1>My Products</h1>` +
 			`<div class="card">` +
-			`<div class="portal-head"><div><h2>Sopwith Camel Pro</h2><p class="muted" style="margin:0">Try free 1 week · $3 first year, then $10/yr</p></div>` +
+			`<div class="portal-head"><div><h2>Sopwith Camel Plus</h2><p class="muted" style="margin:0">Try free 7 days · $0.42/mo (billed $5/yr) · Cancel anytime</p></div>` +
 			`<span class="pill ${active ? 'pill-ok' : 'pill-warn'}">${active ? 'Active' : 'Expired'}</span></div>` +
 			`<div class="portal-meta">` +
 			`<div class="meta-box"><div class="meta-lbl">Valid Until</div><div class="meta-val">${exp}</div></div>` +
@@ -560,7 +560,7 @@ async function handleWelcome(url: URL, env: Env): Promise<Response> {
 	await env.DB.prepare('DELETE FROM pending_keys WHERE session_id = ?').bind(sid).run();
 	const loginCmd = `sopwith-camel setup login ${row.license_key}`;
 	return page(
-		'Your Sopwith Camel Pro License',
+		'Your Sopwith Camel Plus License',
 		`<div class="card"><span class="pill pill-ok">Ready</span><h1 style="margin-top:.5rem">Your license key</h1>` +
 			`<p class="muted">Copy and save it now. For your security, it is shown only once.</p>` +
 			`<div class="copy-row"><code>${row.license_key}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="${row.license_key}">Copy key</button></div>` +

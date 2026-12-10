@@ -1,6 +1,6 @@
 # Sopwith Camel Roadmap
 
-Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a keyboard-driven terminal TUI, ship standalone compiled desktop binaries for PC, and introduce an optional $3/year Supporter plan for fleet maintenance.
+Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a keyboard-driven terminal TUI, ship standalone compiled desktop binaries for PC, and introduce an optional Plus plan for Auto-Update scheduling and Setup Sync.
 
 ## v0.1.x - Web GUI Edition (Current)
 
@@ -23,9 +23,9 @@ Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a
 - Prebuilt binary releases on GitHub Releases for Windows (`.exe`), macOS, and Linux (no Go toolchain required to install)
 - Standalone desktop wrapper (native window and system tray hub) so PC users can double-click and manage agents without opening a browser tab
 
-## v1.0+ - Supporter / Pro Plan ($3/year)
+## v1.0+ - Plus Plan ($0.42/mo billed $5/year, or $3/quarter)
 
-The core installer, Autopilot configuration, local backups, and Manage Hub remain free and open source. The optional $3/year plan focuses on **Auto-Update + Setup Sync** for multi-machine users:
+The core installer, Autopilot configuration, local backups, Manage Hub, and Customer Portal remain free. The optional Plus plan (7-day free trial, cancel anytime) focuses on **Auto-Update + Setup Sync** for multi-machine users:
 
 - **Auto-Update and security patch alerts**: Background checks for new CLI versions and urgent security fixes with one-click or scheduled upgrades
 - **Setup Sync (cloud setup backup)**: Sync installed agents, MCP servers, workflow skills, and Autopilot settings across PC, laptop, WSL2, and remote Linux boxes using client-side encrypted JSON snapshots (zero-knowledge storage; no project Git repository required)
