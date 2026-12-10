@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -50,7 +51,8 @@ func (osShellRunner) RunShell(ctx context.Context, command string) (string, erro
 		ctx, cancel = context.WithTimeout(ctx, defaultCommandTimeout)
 		defer cancel()
 	}
-	cmd := exec.CommandContext(ctx, "bash", "-lc", command)
+	shellBin, shellArgs := shellCommandForOS(runtime.GOOS, command)
+	cmd := exec.CommandContext(ctx, shellBin, shellArgs...)
 	cmd.Stdin = strings.NewReader("")
 	cmd.Env = append(os.Environ(), "CI=1", "TERM=dumb", "NO_COLOR=1")
 	cmd.WaitDelay = 3 * time.Second
@@ -59,6 +61,14 @@ func (osShellRunner) RunShell(ctx context.Context, command string) (string, erro
 		return string(out), fmt.Errorf("command timed out after %s: %s", defaultCommandTimeout, command)
 	}
 	return string(out), err
+}
+
+// shellCommandForOS avoids C:\Windows\System32\bash.exe (WSL) when running native Windows installers.
+func shellCommandForOS(goos, command string) (string, []string) {
+	if goos == "windows" {
+		return "cmd.exe", []string{"/C", command}
+	}
+	return "bash", []string{"-lc", command}
 }
 
 type Service struct {
@@ -360,9 +370,19 @@ func (s *Service) pickMethod(h registry.Harness) (*registry.InstallMethod, []str
 	return s.pickMethodFrom(h.Install)
 }
 
+func methodSupportedOnOS(goos string, m registry.InstallMethod) bool {
+	if goos == "windows" && m.Kind == "shell" {
+		return false
+	}
+	return true
+}
+
 func (s *Service) availableMethods(methods []registry.InstallMethod) []registry.InstallMethod {
 	var out []registry.InstallMethod
 	for _, m := range methods {
+		if !methodSupportedOnOS(runtime.GOOS, m) {
+			continue
+		}
 		ok := true
 		for _, dep := range m.Requires {
 			if _, err := s.lookPath(dep); err != nil {
@@ -381,6 +401,9 @@ func (s *Service) pickMethodFrom(methods []registry.InstallMethod) (*registry.In
 	var allMissing []string
 	for i := range methods {
 		m := &methods[i]
+		if !methodSupportedOnOS(runtime.GOOS, *m) {
+			continue
+		}
 		var missing []string
 		for _, dep := range m.Requires {
 			if _, err := s.lookPath(dep); err != nil {

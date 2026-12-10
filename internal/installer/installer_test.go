@@ -144,3 +144,20 @@ func TestUpdateAndUninstallOfficialCommands(t *testing.T) {
 		t.Fatalf("unexpected Uninstall() result: %+v", unRes)
 	}
 }
+
+func TestWindowsShellRouting(t *testing.T) {
+	bin, args := shellCommandForOS("windows", "npm install -g @openai/codex")
+	if bin != "cmd.exe" || len(args) != 2 || args[0] != "/C" {
+		t.Fatalf("expected cmd.exe /C on windows, got %q %v", bin, args)
+	}
+	bin, args = shellCommandForOS("linux", "echo ok")
+	if bin != "bash" || len(args) != 2 || args[0] != "-lc" {
+		t.Fatalf("expected bash -lc on linux, got %q %v", bin, args)
+	}
+	if methodSupportedOnOS("windows", registry.InstallMethod{Kind: "shell"}) {
+		t.Fatalf("expected unix shell method to be skipped on windows")
+	}
+	if !methodSupportedOnOS("windows", registry.InstallMethod{Kind: "npm"}) {
+		t.Fatalf("expected npm method to be supported on windows")
+	}
+}
