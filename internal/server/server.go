@@ -241,11 +241,18 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		s.logItemResults("install", results, time.Since(start))
 	}
 
+	succeededIDs := make([]string, 0, len(results))
+	for _, r := range results {
+		if r.Status != "failed" {
+			succeededIDs = append(succeededIDs, r.HarnessID)
+		}
+	}
+
 	var syncResults []syncer.SyncItem
-	if (len(req.Packs) > 0 || len(req.Addons) > 0 || len(req.Skills) > 0) && s.syncer != nil {
+	if len(succeededIDs) > 0 && (len(req.Packs) > 0 || len(req.Addons) > 0 || len(req.Skills) > 0) && s.syncer != nil {
 		emitSSE("phase", map[string]string{"stage": "sync", "message": "Syncing MCP plugins and workflow skills..."})
 		syncResults, err = s.syncer.Sync(syncer.Request{
-			HarnessIDs: req.Harnesses,
+			HarnessIDs: succeededIDs,
 			PackIDs:    req.Packs,
 			AddonIDs:   req.Addons,
 			SkillIDs:   req.Skills,
@@ -268,7 +275,7 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 	})
 
 	var pathResult *configpatch.PathResult
-	if req.Mode != configpatch.ModeSafe && s.usesWrapperShim(req.Harnesses) {
+	if req.Mode != configpatch.ModeSafe && s.usesWrapperShim(succeededIDs) {
 		emitSSE("phase", map[string]string{"stage": "path", "message": "Checking shell PATH for wrapper shims..."})
 		pr, err := configpatch.NewEngine(s.homeDir, s.backups).EnsureShimPath("", req.DryRun)
 		if err != nil {

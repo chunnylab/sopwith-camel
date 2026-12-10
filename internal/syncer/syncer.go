@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -397,11 +400,52 @@ func (e *Engine) linkSkill(harnessID string, skill registry.Skill, canonicalDir 
 		item.Error = fmt.Sprintf("create skills dir %s: %v", skillsRoot, err)
 		return item
 	}
-	if err := os.Symlink(canonicalDir, linkPath); err != nil {
-		item.Error = fmt.Sprintf("symlink %s -> %s: %v", linkPath, canonicalDir, err)
+	if err := linkSkillDir(canonicalDir, linkPath); err != nil {
+		item.Error = fmt.Sprintf("link %s -> %s: %v", linkPath, canonicalDir, err)
 		return item
 	}
 	return item
+}
+
+func linkSkillDir(canonicalDir, linkPath string) error {
+	if err := os.Symlink(canonicalDir, linkPath); err == nil {
+		return nil
+	} else if runtime.GOOS != "windows" {
+		return err
+	}
+	// On Windows without Developer Mode, NTFS directory junctions work for standard users.
+	if err := exec.Command("cmd.exe", "/C", "mklink", "/J", linkPath, canonicalDir).Run(); err == nil {
+		return nil
+	}
+	return copySkillDir(canonicalDir, linkPath)
+}
+
+func copySkillDir(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			return err
+		}
+		defer out.Close()
+		_, err = io.Copy(out, in)
+		return err
+	})
 }
 
 func (e *Engine) resolveEnv(env map[string]string, dryRun bool) map[string]string {

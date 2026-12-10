@@ -804,11 +804,14 @@ function renderStep5Crew() {
     .map((h) => {
       const st = statusMap.get(h.id) || {};
       const selected = state.selected.has(h.id);
+      const hasNativeMethod = doctor.os !== "windows" || (h.install || []).some((m) => m.kind !== "shell");
       const statusText = st.installed
         ? st.yoloActive
           ? "Already installed · Autopilot"
           : "Already installed"
-        : "Ready to install";
+        : hasNativeMethod
+          ? "Ready to install"
+          : "WSL2 / Unix only";
       return `
         <button type="button" class="agent-tile ${selected ? "is-selected" : ""}" data-id="${esc(h.id)}" aria-pressed="${selected}">
           <div class="tile-top">
