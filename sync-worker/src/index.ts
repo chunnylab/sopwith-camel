@@ -237,20 +237,68 @@ async function sendLicenseEmail(env: Env, to: string, key: string, expiresAt: nu
 	}).catch((e) => console.error('email send failed', e));
 }
 
-const page = (title: string, bodyHtml: string): Response =>
+const esc = (s: string): string =>
+	s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const page = (title: string, bodyHtml: string, activeNav: 'home' | 'portal' | 'welcome' = 'home'): Response =>
 	new Response(
-		`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>` +
-			`<style>` +
-			`body{font:16px/1.55 system-ui,-apple-system,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1.25rem;color:#1f1d1a;background:#fcfbf9}` +
-			`h1,h2{letter-spacing:-.02em}code{background:#f2efe9;padding:.45rem .7rem;border-radius:8px;display:block;word-break:break-all;font-size:.9rem}` +
-			`.card{background:#fff;border:1px solid #e5e0d8;border-radius:14px;padding:1.25rem;margin:1rem 0}` +
-			`.btn{display:inline-block;padding:.6rem 1rem;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid #e5e0d8;cursor:pointer;font-size:.92rem}` +
-			`.btn-primary{background:#d97706;color:#fff;border-color:#d97706}.btn-secondary{background:#fff;color:#1f1d1a}` +
-			`input{width:100%;box-sizing:border-box;padding:.6rem .75rem;border:1px solid #e5e0d8;border-radius:10px;font-size:.95rem;margin:.5rem 0}` +
-			`table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e0d8;border-radius:12px;overflow:hidden;font-size:.92rem}` +
-			`th,td{padding:.65rem .85rem;border-bottom:1px solid #e5e0d8;text-align:left}th{background:#f7f4ee}` +
-			`.muted{color:#6b655d;font-size:.9rem}` +
-			`</style>${bodyHtml}`,
+		`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+			`<title>${esc(title)}</title><style>` +
+			`:root{--bg:#f7f4ee;--card:#ffffff;--ink:#1c1917;--muted:#6b645c;--line:#e7e1d7;--accent:#c85a17;--accent-soft:#fff4ec;--ok:#15803d;--ok-bg:#dcfce7;--warn:#b91c1c;--warn-bg:#fee2e2}` +
+			`*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}` +
+			`.nav{border-bottom:1px solid var(--line);background:rgba(255,255,255,.85);backdrop-filter:blur(8px);position:sticky;top:0;z-index:10}` +
+			`.nav-in{max-width:60rem;margin:0 auto;padding:.85rem 1.25rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}` +
+			`.brand{display:flex;align-items:center;gap:.6rem;font-weight:800;font-size:1.05rem;letter-spacing:-.02em;color:var(--ink);text-decoration:none}` +
+			`.brand-badge{font-size:.7rem;font-weight:700;padding:.15rem .5rem;border-radius:999px;background:var(--accent-soft);color:var(--accent);border:1px solid #f4d3b8}` +
+			`.nav-links{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}` +
+			`.nav-link{padding:.4rem .75rem;border-radius:8px;text-decoration:none;color:var(--muted);font-weight:600;font-size:.88rem}` +
+			`.nav-link:hover,.nav-link.is-active{color:var(--ink);background:#efeae0}` +
+			`.wrap{max-width:60rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}` +
+			`h1{font-size:clamp(1.85rem,4vw,2.65rem);line-height:1.12;letter-spacing:-.035em;margin:0 0 .75rem}` +
+			`h2{font-size:1.35rem;letter-spacing:-.02em;margin:0 0 .5rem}h3{font-size:1rem;margin:0 0 .35rem}` +
+			`.lead{font-size:1.08rem;color:var(--muted);max-width:42rem;margin:0 0 1.5rem}` +
+			`.hero-actions{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-bottom:2rem}` +
+			`.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.65rem 1.15rem;border-radius:10px;text-decoration:none;font-weight:650;font-size:.92rem;border:1px solid var(--line);cursor:pointer;transition:transform .12s ease,background .12s ease}` +
+			`.btn:active{transform:translateY(1px)}.btn-sm{padding:.45rem .85rem;font-size:.84rem}` +
+			`.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}.btn-primary:hover{background:#ad4b10}` +
+			`.btn-secondary{background:var(--card);color:var(--ink)}.btn-secondary:hover{background:#f5f1e8}` +
+			`.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1rem;margin:1.5rem 0 2.5rem}` +
+			`.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.4rem;position:relative}` +
+			`.card-pro{border:2px solid var(--accent);background:linear-gradient(180deg,#fffaf5 0%,#ffffff 45%)}` +
+			`.pop-tag{position:absolute;top:-11px;right:16px;background:var(--accent);color:#fff;font-size:.72rem;font-weight:700;padding:.2rem .65rem;border-radius:999px;letter-spacing:.02em}` +
+			`.price-row{display:flex;align-items:baseline;gap:.45rem;margin:.6rem 0 .25rem}.price-big{font-size:2rem;font-weight:800;letter-spacing:-.03em}` +
+			`.price-sub{color:var(--muted);font-size:.86rem}.ul-clean{list-style:none;padding:0;margin:1rem 0 1.25rem;display:flex;flex-direction:column;gap:.5rem}` +
+			`.ul-clean li{display:flex;align-items:flex-start;gap:.5rem;font-size:.9rem}.ck{color:var(--ok);font-weight:800;flex-shrink:0}` +
+			`.table-wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:2rem}` +
+			`table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.75rem 1rem;border-bottom:1px solid var(--line);text-align:left}` +
+			`tr:last-child td{border-bottom:none}th{background:#faf7f2;font-weight:700}` +
+			`.grp-row td{background:#f4efe6;font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:.5rem 1rem}` +
+			`.pro-col{background:rgba(200,90,23,.04)}.muted{color:var(--muted);font-size:.88rem}` +
+			`.trust-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.9rem;margin:2rem 0}` +
+			`.trust-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem 1.1rem}` +
+			`details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.85rem 1rem;margin-bottom:.6rem}` +
+			`summary{font-weight:650;cursor:pointer}details p{margin:.5rem 0 0;color:var(--muted);font-size:.9rem}` +
+			`code,.code-box{background:#f2ece1;padding:.55rem .8rem;border-radius:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;word-break:break-all;display:block}` +
+			`.copy-row{display:flex;gap:.5rem;align-items:center;margin:.5rem 0}.copy-row code{flex:1;margin:0}` +
+			`input{width:100%;padding:.65rem .85rem;border:1px solid var(--line);border-radius:10px;font-size:.95rem;background:#fcfbf9;margin:.45rem 0 .85rem}` +
+			`.pill{display:inline-flex;align-items:center;padding:.2rem .65rem;border-radius:999px;font-size:.78rem;font-weight:700}` +
+			`.pill-ok{background:var(--ok-bg);color:var(--ok)}.pill-warn{background:var(--warn-bg);color:var(--warn)}` +
+			`.portal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}` +
+			`.portal-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.75rem;margin:1rem 0}` +
+			`.meta-box{background:#faf7f2;border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem}.meta-lbl{font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}` +
+			`.meta-val{font-weight:700;font-size:.95rem;margin-top:.15rem}` +
+			`</style></head><body>` +
+			`<nav class="nav"><div class="nav-in">` +
+			`<a class="brand" href="/">Sopwith Camel <span class="brand-badge">v0.1.0</span></a>` +
+			`<div class="nav-links">` +
+			`<a class="nav-link ${activeNav === 'home' ? 'is-active' : ''}" href="/">Plans</a>` +
+			`<a class="nav-link ${activeNav === 'portal' ? 'is-active' : ''}" href="/portal">Customer Portal</a>` +
+			`<a class="nav-link" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">GitHub</a>` +
+			`<a class="btn btn-primary btn-sm" href="/checkout">Try free 1 week</a>` +
+			`</div></div></nav>` +
+			`<main class="wrap">${bodyHtml}</main>` +
+			`<script>document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard?.writeText(b.dataset.copy);const t=b.textContent;b.textContent='Copied';setTimeout(()=>b.textContent=t,1500)}));</script>` +
+			`</body></html>`,
 		{ headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
 	);
 
@@ -259,21 +307,58 @@ function handleLanding(req: Request): Response {
 		return json({ service: 'sopwith-camel-sync', ok: true });
 	}
 	return page(
-		'Sopwith Camel Pro',
-		`<h1>Sopwith Camel</h1>` +
-			`<p class="muted">Autopilot-first hub for AI coding agent CLIs. Core installer is free forever.</p>` +
-			`<div class="card"><h2>Sopwith Camel Pro</h2>` +
-			`<p><strong>Try free for 1 week</strong>, then <strong>$3 first year</strong> and <strong>$10/year</strong> after.</p>` +
-			`<p><a class="btn btn-primary" href="/checkout">Start 7-day free trial</a> ` +
-			`<a class="btn btn-secondary" href="/portal">Customer Portal</a></p></div>` +
-			`<table><thead><tr><th>Feature</th><th>Free ($0)</th><th>Pro (Try free 1 week · $3 first yr, then $10/yr)</th></tr></thead><tbody>` +
-			`<tr><td>Install, update &amp; uninstall Tier 1 CLIs</td><td>Included</td><td>Included</td></tr>` +
-			`<tr><td>Autopilot &amp; Safe config + PATH shims</td><td>Included</td><td>Included</td></tr>` +
-			`<tr><td>Local config backups &amp; diagnostic logs</td><td>Included</td><td>Included</td></tr>` +
-			`<tr><td>Scheduled background Auto-Update</td><td class="muted">Manual only</td><td><strong>Included</strong></td></tr>` +
-			`<tr><td>Encrypted Setup Sync across machines</td><td class="muted">Not included</td><td><strong>Included</strong></td></tr>` +
-			`<tr><td>Customer Portal &amp; key recovery</td><td class="muted">Not included</td><td><strong>Included</strong></td></tr>` +
-			`</tbody></table>`,
+		'Sopwith Camel — AI Coding Agent Hub & Setup Sync',
+		`<h1>One home for your AI coding agents.</h1>` +
+			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Core CLI &amp; Web Hub are free forever.</p>` +
+			`<div class="hero-actions">` +
+			`<a class="btn btn-primary" href="/checkout">Try Pro free for 1 week</a>` +
+			`<a class="btn btn-secondary" href="/portal">Customer Portal</a>` +
+			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
+			`</div>` +
+			`<div class="grid-2">` +
+			`<div class="card"><h2>Free</h2><div class="price-row"><span class="price-big">$0</span><span class="price-sub">forever · open source</span></div>` +
+			`<p class="muted">Everything you need to set up and manage AI agents on one machine.</p>` +
+			`<ul class="ul-clean">` +
+			`<li><span class="ck">✓</span>Install, update &amp; uninstall Tier 1 CLIs</li>` +
+			`<li><span class="ck">✓</span>Autopilot (yolo) &amp; Safe config + PATH shims</li>` +
+			`<li><span class="ck">✓</span>Automatic config backups &amp; diagnostic logs</li>` +
+			`<li><span class="ck">✓</span>MCP add-ons &amp; workflow skills sync</li>` +
+			`</ul><a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Free</a></div>` +
+			`<div class="card card-pro"><span class="pop-tag">MOST POPULAR</span><h2>Pro</h2>` +
+			`<div class="price-row"><span class="price-big">$3</span><span class="price-sub">first year · then $10/yr</span></div>` +
+			`<p class="muted"><strong>Try free for 1 week.</strong> Keep every machine synced and updated automatically.</p>` +
+			`<ul class="ul-clean">` +
+			`<li><span class="ck">✓</span>Everything in Free</li>` +
+			`<li><span class="ck">✓</span>Scheduled background Auto-Update</li>` +
+			`<li><span class="ck">✓</span>Encrypted Setup Sync across unlimited machines</li>` +
+			`<li><span class="ck">✓</span>Customer Portal, key rotation &amp; billing control</li>` +
+			`</ul><a class="btn btn-primary" href="/checkout">Start 7-day free trial</a></div>` +
+			`</div>` +
+			`<h2>Compare plans</h2>` +
+			`<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Free ($0)</th><th class="pro-col">Pro ($3 first yr, then $10/yr)</th></tr></thead><tbody>` +
+			`<tr class="grp-row"><td colspan="3">Core CLI &amp; Configuration</td></tr>` +
+			`<tr><td>Install, update &amp; uninstall Tier 1 agents</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
+			`<tr><td>Autopilot (<code>yolo</code>) &amp; Safe permission modes</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
+			`<tr><td>Automatic config backups &amp; rollback</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
+			`<tr><td>Web GUI Hub &amp; Headless CLI</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
+			`<tr class="grp-row"><td colspan="3">Automation &amp; Multi-Machine Sync</td></tr>` +
+			`<tr><td>Scheduled background Auto-Update (cron / Task Scheduler)</td><td class="muted">Manual CLI only</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
+			`<tr><td>Encrypted Setup Sync across PC, WSL2, macOS &amp; Linux</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
+			`<tr><td>Zero-knowledge AES-256-GCM client encryption</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
+			`<tr class="grp-row"><td colspan="3">Account &amp; Licensing</td></tr>` +
+			`<tr><td>Customer Portal (My Products &amp; snapshot status)</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
+			`<tr><td>One-click License Key rotation &amp; Stripe billing portal</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
+			`</tbody></table></div>` +
+			`<div class="trust-grid">` +
+			`<div class="trust-item"><h3>Zero-Knowledge Sync</h3><p class="muted">Snapshots are encrypted on your machine with PBKDF2-SHA256 + AES-256-GCM before upload. We never see your keys or configs.</p></div>` +
+			`<div class="trust-item"><h3>No Project Git Needed</h3><p class="muted">Setup Sync only carries your agent list, MCP plugins, skills, and permission modes. Your project code stays untouched.</p></div>` +
+			`<div class="trust-item"><h3>Cancel Anytime</h3><p class="muted">Try free for 7 days. Cancel before day 7 and pay $0, or keep Pro for $3 in year one ($10/year after).</p></div>` +
+			`</div>` +
+			`<h2>FAQ</h2>` +
+			`<details><summary>How does the 1-week free trial work?</summary><p>Start checkout with Stripe and pay $0 today. You get full access to Setup Sync and Customer Portal for 7 days. On day 7, your first year is billed at $3, then $10/year on renewal.</p></details>` +
+			`<details><summary>What is the Customer Portal for?</summary><p>After subscribing, visit <a href="/portal">Customer Portal</a> with your license key to view your active product, expiry date, Setup Sync revision, rotate lost keys, or open Stripe Billing.</p></details>` +
+			`<details><summary>Does Setup Sync upload my project files or chat history?</summary><p>No. It only snapshots installed agent IDs, Autopilot/Safe mode, MCP add-ons, and skill IDs.</p></details>`,
+		'home',
 	);
 }
 
@@ -311,12 +396,17 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 	if (req.method === 'GET') {
 		return page(
 			'Sopwith Camel — Customer Portal',
-			`<h1>Customer Portal</h1><p class="muted">Enter your license key to view your Sopwith Camel Pro product, sync revision, or rotate your key.</p>` +
-				`<form class="card" method="POST" action="/portal">` +
-				`<input type="password" name="key" placeholder="sc_..." required />` +
+			`<h1>Customer Portal</h1>` +
+				`<p class="lead">Manage your Sopwith Camel Pro license, check Setup Sync status, rotate keys, or manage Stripe billing.</p>` +
+				`<form class="card" method="POST" action="/portal" style="max-width:32rem">` +
+				`<label for="portal-key"><strong>License Key</strong></label>` +
+				`<input id="portal-key" type="password" name="key" placeholder="sc_..." required />` +
 				`<input type="hidden" name="action" value="view" />` +
-				`<button class="btn btn-primary" type="submit">Open My Products</button></form>` +
-				`<p class="muted"><a href="/">Back to plans</a></p>`,
+				`<div class="hero-actions" style="margin:0">` +
+				`<button class="btn btn-primary" type="submit">Open My Products</button>` +
+				`<a class="btn btn-secondary" href="/checkout">Need a license? Try free 1 week</a>` +
+				`</div></form>`,
+			'portal',
 		);
 	}
 	if (req.method !== 'POST') return err(405, 'method not allowed');
@@ -324,14 +414,38 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 	const key = String(form.get('key') ?? '').trim();
 	const action = String(form.get('action') ?? 'view');
 	if (!key.startsWith('sc_')) {
-		return page('Customer Portal', `<h1>Invalid key</h1><p>License keys start with <code>sc_</code>.</p><p><a href="/portal">Try again</a></p>`);
+		return page('Customer Portal', `<div class="card"><h2>Invalid license key</h2><p class="muted">License keys start with <code>sc_</code>.</p><a class="btn btn-secondary" href="/portal">Try again</a></div>`, 'portal');
 	}
 	const hash = await sha256Hex(key);
 	const lic = await env.DB.prepare('SELECT hash, expires_at, note, stripe_subscription FROM licenses WHERE hash = ?')
 		.bind(hash)
 		.first<{ hash: string; expires_at: number; note: string | null; stripe_subscription: string | null }>();
 	if (!lic) {
-		return page('Customer Portal', `<h1>License not found</h1><p>Please check your key or contact support.</p><p><a href="/portal">Try again</a></p>`);
+		return page('Customer Portal', `<div class="card"><h2>License not found</h2><p class="muted">Check your key or start a 7-day free trial.</p><a class="btn btn-secondary" href="/portal">Try again</a></div>`, 'portal');
+	}
+	if (action === 'billing' && lic.stripe_subscription && env.STRIPE_SECRET_KEY) {
+		const subRes = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(lic.stripe_subscription)}`, {
+			headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+		});
+		const sub = (await subRes.json()) as { customer?: string };
+		if (subRes.ok && sub.customer) {
+			const bpRes = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+				method: 'POST',
+				headers: {
+					authorization: `Bearer ${env.STRIPE_SECRET_KEY}`,
+					'content-type': 'application/x-www-form-urlencoded',
+				},
+				body: new URLSearchParams({
+					customer: sub.customer,
+					return_url: 'https://sopwith.chunnylab.com/portal',
+				}).toString(),
+			});
+			const bp = (await bpRes.json()) as { url?: string };
+			if (bpRes.ok && bp.url) {
+				return Response.redirect(bp.url, 303);
+			}
+		}
+		return page('Customer Portal', `<div class="card"><h2>Billing portal unavailable</h2><p class="muted">Could not open Stripe Billing Portal for this license.</p><a class="btn btn-secondary" href="/portal">Back</a></div>`, 'portal');
 	}
 	if (action === 'rotate') {
 		const nextKey = newLicenseKey();
@@ -340,11 +454,16 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 			env.DB.prepare('UPDATE licenses SET hash = ? WHERE hash = ?').bind(nextHash, hash),
 			env.DB.prepare('UPDATE snapshots SET hash = ? WHERE hash = ?').bind(nextHash, hash),
 		]);
+		const loginCmd = `sopwith-camel setup login ${nextKey}`;
 		return page(
 			'Customer Portal — New License Key',
-			`<h1>New license key issued</h1><p>Your old key has been deactivated and your encrypted Setup Sync snapshots were preserved.</p>` +
-				`<code>${nextKey}</code><p>Run on your machines:</p><code>sopwith-camel setup login ${nextKey}</code>` +
-				`<p><a class="btn btn-secondary" href="/portal">Back to Portal</a></p>`,
+			`<div class="card"><h1>New license key issued</h1>` +
+				`<p class="muted">Your previous key is now inactive. All encrypted Setup Sync snapshots were preserved.</p>` +
+				`<div class="copy-row"><code>${nextKey}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="${nextKey}">Copy key</button></div>` +
+				`<p class="muted" style="margin-top:1rem">Sign in on your machines:</p>` +
+				`<div class="copy-row"><code>${loginCmd}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="${loginCmd}">Copy command</button></div>` +
+				`<p style="margin-top:1.25rem"><a class="btn btn-primary" href="/portal">Sign in with new key</a></p></div>`,
+			'portal',
 		);
 	}
 	const snap = await env.DB.prepare('SELECT revision, updated_at FROM snapshots WHERE hash = ?')
@@ -352,20 +471,29 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 		.first<{ revision: number; updated_at: number }>();
 	const active = lic.expires_at > Date.now();
 	const exp = new Date(lic.expires_at).toISOString().slice(0, 10);
-	const snapInfo = snap ? `Revision ${snap.revision} (updated ${new Date(snap.updated_at).toISOString().slice(0, 16)}Z)` : 'No snapshot uploaded yet';
+	const snapInfo = snap ? `Revision ${snap.revision} (${new Date(snap.updated_at).toISOString().slice(0, 16)}Z)` : 'No snapshot yet';
+	const loginCmd = `sopwith-camel setup login ${key}`;
 	return page(
 		'My Products — Sopwith Camel',
 		`<h1>My Products</h1>` +
-			`<div class="card"><strong>Sopwith Camel Pro</strong>` +
-			`<p class="muted">Plan: Try free 1 week · $3 first year, then $10/year</p>` +
-			`<p>Status: <strong>${active ? 'Active' : 'Expired'}</strong> · Valid until <strong>${exp}</strong></p>` +
-			`<p>Account: ${lic.note ?? 'Direct license'}</p>` +
-			`<p>Setup Sync: ${snapInfo}</p>` +
-			`<form method="POST" action="/portal" style="margin-top:1rem">` +
-			`<input type="hidden" name="key" value="${key}" />` +
-			`<input type="hidden" name="action" value="rotate" />` +
-			`<button class="btn btn-secondary" type="submit">Rotate / Reissue License Key</button></form></div>` +
-			`<p><a href="/">Back to plans</a></p>`,
+			`<div class="card">` +
+			`<div class="portal-head"><div><h2>Sopwith Camel Pro</h2><p class="muted" style="margin:0">Try free 1 week · $3 first year, then $10/yr</p></div>` +
+			`<span class="pill ${active ? 'pill-ok' : 'pill-warn'}">${active ? 'Active' : 'Expired'}</span></div>` +
+			`<div class="portal-meta">` +
+			`<div class="meta-box"><div class="meta-lbl">Valid Until</div><div class="meta-val">${exp}</div></div>` +
+			`<div class="meta-box"><div class="meta-lbl">Account</div><div class="meta-val">${esc(lic.note ?? 'Direct license')}</div></div>` +
+			`<div class="meta-box"><div class="meta-lbl">Setup Sync</div><div class="meta-val">${snapInfo}</div></div>` +
+			`</div>` +
+			`<p class="muted" style="margin:1rem 0 .25rem">Quick connect on any machine:</p>` +
+			`<div class="copy-row"><code>${esc(loginCmd)}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="${esc(loginCmd)}">Copy</button></div>` +
+			`<div class="hero-actions" style="margin:1.25rem 0 0">` +
+			(lic.stripe_subscription
+				? `<form method="POST" action="/portal" style="margin:0"><input type="hidden" name="key" value="${esc(key)}" /><input type="hidden" name="action" value="billing" /><button class="btn btn-primary btn-sm" type="submit">Manage Stripe Billing</button></form>`
+				: '') +
+			`<form method="POST" action="/portal" style="margin:0"><input type="hidden" name="key" value="${esc(key)}" /><input type="hidden" name="action" value="rotate" /><button class="btn btn-secondary btn-sm" type="submit">Rotate License Key</button></form>` +
+			`</div></div>` +
+			`<div class="card"><h3>3-step Setup Sync guide</h3><p class="muted">1. Run <code>sopwith-camel setup login &lt;key&gt;</code> · 2. Run <code>sopwith-camel setup push</code> on your main machine · 3. Run <code>sopwith-camel setup pull</code> on any new machine.</p></div>`,
+		'portal',
 	);
 }
 
@@ -373,7 +501,7 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 async function handleWelcome(url: URL, env: Env): Promise<Response> {
 	const sid = url.searchParams.get('session_id') ?? '';
 	if (!/^cs_[A-Za-z0-9_]+$/.test(sid)) {
-		const bad = page('Sopwith Camel', '<h1>Invalid link</h1>');
+		const bad = page('Sopwith Camel', '<div class="card"><h1>Invalid link</h1><p class="muted">Missing or invalid checkout session ID.</p></div>', 'welcome');
 		return new Response(bad.body, { status: 400, headers: bad.headers });
 	}
 	const row = await env.DB.prepare('SELECT license_key FROM pending_keys WHERE session_id = ?')
@@ -382,15 +510,22 @@ async function handleWelcome(url: URL, env: Env): Promise<Response> {
 	if (!row) {
 		return page(
 			'Sopwith Camel',
-			'<meta http-equiv="refresh" content="3"><h1>Preparing your license...</h1>' +
-				'<p>This page refreshes automatically. If the key was already shown, contact support to reissue it.</p>',
+			'<div class="card"><meta http-equiv="refresh" content="3"><h1>Preparing your license...</h1>' +
+				'<p class="muted">This page refreshes automatically. If the key was already shown, check your email or contact support to reissue it.</p></div>',
+			'welcome',
 		);
 	}
 	await env.DB.prepare('DELETE FROM pending_keys WHERE session_id = ?').bind(sid).run();
+	const loginCmd = `sopwith-camel setup login ${row.license_key}`;
 	return page(
-		'Your Sopwith Camel license',
-		`<h1>Your license key</h1><p>Copy it now. It is shown only once.</p><code>${row.license_key}</code>` +
-			`<p>Then run:</p><code>sopwith-camel setup login ${row.license_key}</code>`,
+		'Your Sopwith Camel Pro License',
+		`<div class="card"><span class="pill pill-ok">Ready</span><h1 style="margin-top:.5rem">Your license key</h1>` +
+			`<p class="muted">Copy and save it now. For your security, it is shown only once.</p>` +
+			`<div class="copy-row"><code>${row.license_key}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="${row.license_key}">Copy key</button></div>` +
+			`<p class="muted" style="margin-top:1rem">Connect your machine:</p>` +
+			`<div class="copy-row"><code>${loginCmd}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="${loginCmd}">Copy command</button></div>` +
+			`<p style="margin-top:1.25rem"><a class="btn btn-primary" href="/portal">Open Customer Portal</a></p></div>`,
+		'welcome',
 	);
 }
 
