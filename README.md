@@ -32,7 +32,7 @@ Sopwith Camel follows an **Autopilot-first** workflow:
 ### Prerequisites
 
 - **Git** (`git`)
-- **Go 1.24+** (`go`)
+- **Go 1.22+** (`go`)
 - **Runtime tools for target CLIs** (`curl`, `bash`, and `nodejs` / `npm` where required by an agent's official installer)
 
 On a fresh Ubuntu or Debian machine:
@@ -41,7 +41,7 @@ On a fresh Ubuntu or Debian machine:
 sudo apt-get update && sudo apt-get install -y curl git golang-go
 ```
 
-If your distro packages an older Go release, install Go 1.24+ from [go.dev/dl](https://go.dev/dl/).
+If your distro packages an older Go release, install Go 1.22+ from [go.dev/dl](https://go.dev/dl/).
 
 ### Build from Source
 
