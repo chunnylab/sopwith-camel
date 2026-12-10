@@ -20,8 +20,9 @@ interface Env {
 	DB: D1Database;
 	STRIPE_WEBHOOK_SECRET?: string;
 	STRIPE_SECRET_KEY?: string;
+	STRIPE_PRICE_YEARLY?: string;
+	STRIPE_PRICE_QUARTERLY?: string;
 	STRIPE_PRICE_ID?: string;
-	STRIPE_COUPON_ID?: string;
 	RESEND_API_KEY?: string;
 	EMAIL_FROM?: string;
 	ADMIN_TOKEN?: string;
@@ -195,7 +196,22 @@ async function handleStripe(req: Request, env: Env): Promise<Response> {
 		const key = newLicenseKey();
 		const subscription: string | null = obj.subscription ?? null;
 		const email: string | null = obj.customer_details?.email ?? null;
-		const expires = Date.now() + (365 + GRACE_DAYS) * DAY_MS;
+		let expires = Date.now() + (365 + GRACE_DAYS) * DAY_MS;
+		if (subscription && env.STRIPE_SECRET_KEY) {
+			const subRes = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscription)}`, {
+				headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+			});
+			if (subRes.ok) {
+				const sub = (await subRes.json()) as { status?: string; trial_end?: number | null; current_period_end?: number };
+				if (sub.status === 'trialing' && sub.trial_end) {
+					expires = sub.trial_end * 1000;
+				} else if (sub.current_period_end) {
+					expires = sub.current_period_end * 1000 + GRACE_DAYS * DAY_MS;
+				}
+			}
+		} else if (obj.payment_status === 'no_payment_required') {
+			expires = Date.now() + 7 * DAY_MS;
+		}
 		await insertLicense(env, key, expires, email, subscription);
 		await env.DB.prepare('INSERT INTO pending_keys (session_id, license_key, created_at) VALUES (?, ?, ?)')
 			.bind(obj.id, key, Date.now())
@@ -203,11 +219,23 @@ async function handleStripe(req: Request, env: Env): Promise<Response> {
 		if (email && env.RESEND_API_KEY) {
 			await sendLicenseEmail(env, email, key, expires);
 		}
-	} else if (event.type === 'invoice.paid' && obj.subscription && obj.billing_reason !== 'subscription_create') {
+	} else if (event.type === 'invoice.paid' && obj.subscription && Number(obj.amount_paid ?? 0) > 0) {
 		const periodEnd: number | undefined = obj.lines?.data?.[0]?.period?.end;
 		if (periodEnd) {
 			await env.DB.prepare('UPDATE licenses SET expires_at = ? WHERE stripe_subscription = ?')
 				.bind(periodEnd * 1000 + GRACE_DAYS * DAY_MS, obj.subscription)
+				.run();
+		}
+	} else if (
+		(event.type === 'customer.subscription.updated' || event.type === 'customer.subscription.deleted') &&
+		obj.id
+	) {
+		// Cancelling during a trial or paid cycle preserves access until the scheduled end date.
+		const nowSec = Math.floor(Date.now() / 1000);
+		const endSec = obj.trial_end && obj.trial_end > nowSec ? Number(obj.trial_end) : Number(obj.current_period_end ?? 0);
+		if (endSec > 0) {
+			await env.DB.prepare('UPDATE licenses SET expires_at = MAX(expires_at, ?) WHERE stripe_subscription = ?')
+				.bind(endSec * 1000, obj.id)
 				.run();
 		}
 	}
@@ -287,6 +315,11 @@ const page = (title: string, bodyHtml: string, activeNav: 'home' | 'portal' | 'w
 			`.portal-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.75rem;margin:1rem 0}` +
 			`.meta-box{background:#faf7f2;border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem}.meta-lbl{font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}` +
 			`.meta-val{font-weight:700;font-size:.95rem;margin-top:.15rem}` +
+			`.bill-toggle{display:inline-flex;gap:.25rem;padding:.25rem;background:#efeae0;border-radius:12px;border:1px solid var(--line);margin-bottom:1.25rem}` +
+			`.bill-btn{border:none;background:transparent;padding:.45rem .9rem;border-radius:9px;font-weight:650;font-size:.86rem;color:var(--muted);cursor:pointer}` +
+			`.bill-btn.is-active{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}` +
+			`.save-pill{background:var(--ok-bg);color:var(--ok);font-size:.72rem;font-weight:700;padding:.12rem .45rem;border-radius:999px;margin-left:.3rem}` +
+			`.strike{text-decoration:line-through;color:var(--muted);font-size:1.15rem;font-weight:600}` +
 			`</style></head><body>` +
 			`<nav class="nav"><div class="nav-in">` +
 			`<a class="brand" href="/">Sopwith Camel <span class="brand-badge">v0.1.0</span></a>` +
@@ -311,9 +344,13 @@ function handleLanding(req: Request): Response {
 		`<h1>One home for your AI coding agents.</h1>` +
 			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Core CLI &amp; Web Hub are free forever.</p>` +
 			`<div class="hero-actions">` +
-			`<a class="btn btn-primary" href="/checkout">Try Pro free for 1 week</a>` +
+			`<a class="btn btn-primary" href="/checkout?plan=yearly">Try Pro free for 7 days</a>` +
 			`<a class="btn btn-secondary" href="/portal">Customer Portal</a>` +
 			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
+			`</div>` +
+			`<div class="bill-toggle" role="group" aria-label="Billing cycle">` +
+			`<button type="button" class="bill-btn" id="bill-q" data-plan="quarterly">Quarterly</button>` +
+			`<button type="button" class="bill-btn is-active" id="bill-y" data-plan="yearly">Yearly <span class="save-pill">Save 58%</span></button>` +
 			`</div>` +
 			`<div class="grid-2">` +
 			`<div class="card"><h2>Free</h2><div class="price-row"><span class="price-big">$0</span><span class="price-sub">forever · open source</span></div>` +
@@ -323,60 +360,65 @@ function handleLanding(req: Request): Response {
 			`<li><span class="ck">✓</span>Autopilot (yolo) &amp; Safe config + PATH shims</li>` +
 			`<li><span class="ck">✓</span>Automatic config backups &amp; diagnostic logs</li>` +
 			`<li><span class="ck">✓</span>MCP add-ons &amp; workflow skills sync</li>` +
+			`<li><span class="ck">✓</span>Customer Portal access</li>` +
 			`</ul><a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Free</a></div>` +
 			`<div class="card card-pro"><span class="pop-tag">MOST POPULAR</span><h2>Pro</h2>` +
-			`<div class="price-row"><span class="price-big">$3</span><span class="price-sub">first year · then $10/yr</span></div>` +
-			`<p class="muted"><strong>Try free for 1 week.</strong> Keep every machine synced and updated automatically.</p>` +
+			`<div class="price-row"><span class="strike" id="pro-strike">$1.00</span><span class="price-big" id="pro-price">$0.42</span><span class="price-sub">/ mo</span></div>` +
+			`<p class="muted" id="pro-bill-note">Billed <strong>$5/year</strong> (regularly $10) · Try free for 7 days · <strong>Cancel anytime</strong></p>` +
 			`<ul class="ul-clean">` +
 			`<li><span class="ck">✓</span>Everything in Free</li>` +
 			`<li><span class="ck">✓</span>Scheduled background Auto-Update</li>` +
 			`<li><span class="ck">✓</span>Encrypted Setup Sync across unlimited machines</li>` +
-			`<li><span class="ck">✓</span>Customer Portal, key rotation &amp; billing control</li>` +
-			`</ul><a class="btn btn-primary" href="/checkout">Start 7-day free trial</a></div>` +
+			`<li><span class="ck">✓</span>Priority registry updates &amp; key rotation</li>` +
+			`</ul><a class="btn btn-primary" id="pro-cta" href="/checkout?plan=yearly">Start 7-day free trial · Cancel anytime</a></div>` +
 			`</div>` +
 			`<h2>Compare plans</h2>` +
-			`<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Free ($0)</th><th class="pro-col">Pro ($3 first yr, then $10/yr)</th></tr></thead><tbody>` +
-			`<tr class="grp-row"><td colspan="3">Core CLI &amp; Configuration</td></tr>` +
+			`<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Free ($0)</th><th class="pro-col">Pro (from $0.42/mo · billed yearly)</th></tr></thead><tbody>` +
+			`<tr class="grp-row"><td colspan="3">Core CLI &amp; Account</td></tr>` +
 			`<tr><td>Install, update &amp; uninstall Tier 1 agents</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
 			`<tr><td>Autopilot (<code>yolo</code>) &amp; Safe permission modes</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
 			`<tr><td>Automatic config backups &amp; rollback</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
-			`<tr><td>Web GUI Hub &amp; Headless CLI</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
+			`<tr><td>Web GUI Hub, Headless CLI &amp; Customer Portal</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
 			`<tr class="grp-row"><td colspan="3">Automation &amp; Multi-Machine Sync</td></tr>` +
 			`<tr><td>Scheduled background Auto-Update (cron / Task Scheduler)</td><td class="muted">Manual CLI only</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
 			`<tr><td>Encrypted Setup Sync across PC, WSL2, macOS &amp; Linux</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
 			`<tr><td>Zero-knowledge AES-256-GCM client encryption</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
-			`<tr class="grp-row"><td colspan="3">Account &amp; Licensing</td></tr>` +
-			`<tr><td>Customer Portal (My Products &amp; snapshot status)</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
-			`<tr><td>One-click License Key rotation &amp; Stripe billing portal</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
 			`</tbody></table></div>` +
 			`<div class="trust-grid">` +
 			`<div class="trust-item"><h3>Zero-Knowledge Sync</h3><p class="muted">Snapshots are encrypted on your machine with PBKDF2-SHA256 + AES-256-GCM before upload. We never see your keys or configs.</p></div>` +
 			`<div class="trust-item"><h3>No Project Git Needed</h3><p class="muted">Setup Sync only carries your agent list, MCP plugins, skills, and permission modes. Your project code stays untouched.</p></div>` +
-			`<div class="trust-item"><h3>Cancel Anytime</h3><p class="muted">Try free for 7 days. Cancel before day 7 and pay $0, or keep Pro for $3 in year one ($10/year after).</p></div>` +
+			`<div class="trust-item"><h3>Cancel Anytime</h3><p class="muted">Try free for 7 days. Cancel during the trial and pay $0, while keeping full Pro access until day 7.</p></div>` +
 			`</div>` +
 			`<h2>FAQ</h2>` +
-			`<details><summary>How does the 1-week free trial work?</summary><p>Start checkout with Stripe and pay $0 today. You get full access to Setup Sync and Customer Portal for 7 days. On day 7, your first year is billed at $3, then $10/year on renewal.</p></details>` +
-			`<details><summary>What is the Customer Portal for?</summary><p>After subscribing, visit <a href="/portal">Customer Portal</a> with your license key to view your active product, expiry date, Setup Sync revision, rotate lost keys, or open Stripe Billing.</p></details>` +
-			`<details><summary>Does Setup Sync upload my project files or chat history?</summary><p>No. It only snapshots installed agent IDs, Autopilot/Safe mode, MCP add-ons, and skill IDs.</p></details>`,
+			`<details><summary>How does the 7-day free trial and cancellation work?</summary><p>Start checkout with Stripe and pay $0 today. If you cancel anytime during the 7-day trial, you are never charged and your license remains valid until the end of your 7-day trial period.</p></details>` +
+			`<details><summary>How much is Pro after the trial?</summary><p>Choose Yearly at $5/year ($0.42/mo) or Quarterly at $3 every 3 months ($1.00/mo). Cancel anytime from the Stripe Billing link in Customer Portal.</p></details>` +
+			`<details><summary>Does Setup Sync upload my project files or chat history?</summary><p>No. It only snapshots installed agent IDs, Autopilot/Safe mode, MCP add-ons, and skill IDs.</p></details>` +
+			`<script>` +
+			`(function(){var q=document.getElementById('bill-q'),y=document.getElementById('bill-y'),s=document.getElementById('pro-strike'),p=document.getElementById('pro-price'),n=document.getElementById('pro-bill-note'),c=document.getElementById('pro-cta');` +
+			`function set(plan){var isY=plan==='yearly';q.classList.toggle('is-active',!isY);y.classList.toggle('is-active',isY);` +
+			`s.textContent=isY?'$1.00':'$1.50';p.textContent=isY?'$0.42':'$1.00';` +
+			`n.innerHTML=isY?'Billed <strong>$5/year</strong> (regularly $10) · Try free for 7 days · <strong>Cancel anytime</strong>':'Billed <strong>$3 every 3 months</strong> · Try free for 7 days · <strong>Cancel anytime</strong>';` +
+			`c.href='/checkout?plan='+plan;}` +
+			`q.addEventListener('click',function(){set('quarterly')});y.addEventListener('click',function(){set('yearly')});})();` +
+			`</script>`,
 		'home',
 	);
 }
 
-async function handleCheckout(env: Env): Promise<Response> {
-	if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_ID) {
+async function handleCheckout(req: Request, env: Env): Promise<Response> {
+	const plan = new URL(req.url).searchParams.get('plan') === 'quarterly' ? 'quarterly' : 'yearly';
+	const priceId = plan === 'quarterly' ? env.STRIPE_PRICE_QUARTERLY : env.STRIPE_PRICE_YEARLY || env.STRIPE_PRICE_ID;
+	if (!env.STRIPE_SECRET_KEY || !priceId) {
 		return err(503, 'checkout not configured');
 	}
 	const form = new URLSearchParams({
 		mode: 'subscription',
-		'line_items[0][price]': env.STRIPE_PRICE_ID,
+		'line_items[0][price]': priceId,
 		'line_items[0][quantity]': '1',
 		'subscription_data[trial_period_days]': '7',
 		success_url: 'https://sopwith.chunnylab.com/welcome?session_id={CHECKOUT_SESSION_ID}',
 		cancel_url: 'https://sopwith.chunnylab.com/',
 	});
-	if (env.STRIPE_COUPON_ID) {
-		form.set('discounts[0][coupon]', env.STRIPE_COUPON_ID);
-	}
 	const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
 		method: 'POST',
 		headers: {
@@ -548,7 +590,7 @@ export default {
 				case '/':
 					return handleLanding(req);
 				case '/checkout':
-					return await handleCheckout(env);
+					return await handleCheckout(req, env);
 				case '/portal':
 					return await handlePortal(req, env);
 				case '/welcome':
