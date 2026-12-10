@@ -23,9 +23,10 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/scanner"
 	"github.com/sopwith-camel/sopwith-camel/internal/server"
 	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
+	"github.com/sopwith-camel/sopwith-camel/internal/tui"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -72,6 +73,8 @@ func run(args []string) error {
 	switch cmd {
 	case "gui", "serve":
 		return runGUI(rest, cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
+	case "tui", "interactive":
+		return runTUI(rest, cat, addons, doc, inst, patcher, syncEng, homeDir, workspaceDir)
 	case "list":
 		return runList(cat)
 	case "packs":
@@ -153,6 +156,29 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 	case err := <-errCh:
 		return err
 	}
+}
+
+func runTUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog, doc *doctor.Checker, inst *installer.Service, patcher *configpatch.Engine, syncEng *syncer.Engine, homeDir, workspaceDir string) error {
+	fs := flag.NewFlagSet("tui", flag.ContinueOnError)
+	dryRun := fs.Bool("dry-run", false, "preview install and sync commands without modifying files")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return tui.RunInteractive(ctx, tui.Deps{
+		Version:      version,
+		HomeDir:      homeDir,
+		WorkspaceDir: workspaceDir,
+		DryRun:       *dryRun,
+		Catalog:      cat,
+		Addons:       addons,
+		Doctor:       doc,
+		Installer:    inst,
+		Patcher:      patcher,
+		Syncer:       syncEng,
+	})
 }
 
 func runList(cat *registry.Catalog) error {
@@ -416,6 +442,7 @@ func printUsage() {
 
 Usage:
   sopwith-camel [--bind 127.0.0.1] [--port 4242]   Start local Installer GUI (default)
+  sopwith-camel tui [--dry-run]                    Start interactive terminal wizard (TUI)
   sopwith-camel list                               List Tier 1 harnesses
   sopwith-camel packs                              List Role Packs and MCP add-ons
   sopwith-camel scan                               Scan machine and workspace for recommendations
