@@ -194,30 +194,42 @@ func (s *Service) Update(ctx context.Context, harnessIDs []string, dryRun bool) 
 			continue
 		}
 
-		method, missing := s.pickMethodFrom(h.Update)
-		if method == nil {
+		methods := s.availableMethods(h.Update)
+		if len(methods) == 0 {
 			item.Status = "failed"
 			if len(h.Update) == 0 {
 				item.Error = "no official update command configured"
 			} else {
+				_, missing := s.pickMethodFrom(h.Update)
 				item.Error = fmt.Sprintf("missing prerequisite tools: %s", strings.Join(missing, ", "))
 			}
 			results = append(results, item)
 			continue
 		}
 
-		item.InstallCommand = method.Command
 		if dryRun {
+			item.InstallCommand = methods[0].Command
 			item.Status = "dry_run"
 			results = append(results, item)
 			continue
 		}
 
-		out, err := s.shell.RunShell(ctx, method.Command)
+		// Older CLIs may lack a self-update command, so try each official method in order.
+		var out string
+		var runErr error
+		var failures []string
+		for _, m := range methods {
+			item.InstallCommand = m.Command
+			out, runErr = s.shell.RunShell(ctx, m.Command)
+			if runErr == nil {
+				break
+			}
+			failures = append(failures, fmt.Sprintf("%q: %v", m.Command, runErr))
+		}
 		item.Output = strings.TrimSpace(out)
-		if err != nil {
+		if runErr != nil {
 			item.Status = "failed"
-			item.Error = fmt.Sprintf("update command failed: %v", err)
+			item.Error = "update command failed: " + strings.Join(failures, "; ")
 			results = append(results, item)
 			continue
 		}

@@ -160,3 +160,54 @@ func TestWindowsShellRouting(t *testing.T) {
 		t.Fatalf("expected npm method to be supported on windows")
 	}
 }
+
+type scriptedShell struct {
+	ran  []string
+	fail map[string]bool
+}
+
+func (s *scriptedShell) RunShell(_ context.Context, command string) (string, error) {
+	s.ran = append(s.ran, command)
+	if s.fail[command] {
+		return "unknown command", os.ErrInvalid
+	}
+	return "ok", nil
+}
+
+func TestUpdateFallsBackToNextMethodWhenFirstFails(t *testing.T) {
+	home := t.TempDir()
+	cat, _ := registry.LoadDefault()
+	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, "b")))
+	svc := NewService(cat, patcher)
+	sh := &scriptedShell{fail: map[string]bool{"codex update": true}}
+	svc.shell = sh
+	svc.lookPath = func(bin string) (string, error) { return "/usr/bin/" + bin, nil }
+
+	res, err := svc.Update(context.Background(), []string{"codex"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res[0].Status != "updated" {
+		t.Fatalf("status = %q (%s), want updated via fallback; ran %v", res[0].Status, res[0].Error, sh.ran)
+	}
+	if len(sh.ran) != 2 || sh.ran[1] != "npm install -g @openai/codex@latest" {
+		t.Fatalf("expected fallback to npm @latest, ran %v", sh.ran)
+	}
+}
+
+func TestUpdateFailsOnlyWhenAllMethodsFail(t *testing.T) {
+	home := t.TempDir()
+	cat, _ := registry.LoadDefault()
+	patcher := configpatch.NewEngine(home, backup.NewStore(filepath.Join(home, "b")))
+	svc := NewService(cat, patcher)
+	svc.shell = &scriptedShell{fail: map[string]bool{
+		"codex update":                        true,
+		"npm install -g @openai/codex@latest": true,
+	}}
+	svc.lookPath = func(bin string) (string, error) { return "/usr/bin/" + bin, nil }
+
+	res, _ := svc.Update(context.Background(), []string{"codex"}, false)
+	if res[0].Status != "failed" || res[0].Error == "" {
+		t.Fatalf("want failed with error, got %+v", res[0])
+	}
+}
