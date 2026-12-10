@@ -4,8 +4,8 @@
   "compatibility_date": "2026-11-01",
   "routes": [{ "pattern": "sopwith.chunnylab.com", "custom_domain": true }],
   "vars": {
-    "STRIPE_PRICE_YEARLY": "price_1UlAmR75OJTbVgDaaRaE2zBQ",
-    "STRIPE_PRICE_QUARTERLY": "price_1UlAmQ75OJTbVgDaYf1ndmBs"
+    "STRIPE_PRICE_YEARLY": "price_1UlBYW75OJTbVgDahtdsjW93",
+    "STRIPE_PRICE_QUARTERLY": "price_1UlBYX75OJTbVgDaKS8KXEkc"
   },
   "d1_databases": [
     {
