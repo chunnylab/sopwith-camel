@@ -29,7 +29,13 @@ Sopwith Camel follows an **Autopilot-first** workflow:
 
 ## Installation
 
-### Prebuilt Binary (No Go Required)
+### Windows Desktop Installer (Recommended for PC)
+
+Download and run [`SopwithCamel-Setup-amd64.exe`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-Setup-amd64.exe) from [GitHub Releases](https://github.com/chunnylab/sopwith-camel/releases).
+
+It installs the native **Sopwith Camel** desktop app (runs in its own window without opening a browser tab), adds `sopwith-camel` CLI/TUI to `PATH`, creates Start Menu shortcuts, and registers standard Windows Uninstall.
+
+### Prebuilt CLI Binary (No Go Required)
 
 Download the latest release binary with SHA256 verification:
 
