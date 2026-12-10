@@ -17,6 +17,11 @@
           "requires": ["curl", "bash"]
         },
         {
+          "kind": "powershell",
+          "command": "irm https://claude.ai/install.ps1 | iex",
+          "requires": ["powershell"]
+        },
+        {
           "kind": "npm",
           "command": "npm install -g @anthropic-ai/claude-code",
           "requires": ["npm"]

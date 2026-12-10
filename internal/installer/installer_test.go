@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sopwith-camel/sopwith-camel/internal/backup"
@@ -209,5 +210,23 @@ func TestUpdateFailsOnlyWhenAllMethodsFail(t *testing.T) {
 	res, _ := svc.Update(context.Background(), []string{"codex"}, false)
 	if res[0].Status != "failed" || res[0].Error == "" {
 		t.Fatalf("want failed with error, got %+v", res[0])
+	}
+}
+
+func TestMethodSupportedOnOSAndPowerShellCommand(t *testing.T) {
+	ps := registry.InstallMethod{Kind: "powershell", Command: "irm https://claude.ai/install.ps1 | iex"}
+	sh := registry.InstallMethod{Kind: "shell", Command: "curl -fsSL https://claude.ai/install.sh | bash"}
+
+	if !methodSupportedOnOS("windows", ps) || methodSupportedOnOS("linux", ps) {
+		t.Fatalf("powershell support mismatch")
+	}
+	if methodSupportedOnOS("windows", sh) || !methodSupportedOnOS("linux", sh) {
+		t.Fatalf("shell support mismatch")
+	}
+	if got := commandForMethod(ps); !strings.Contains(got, "powershell -NoProfile -ExecutionPolicy Bypass -Command") {
+		t.Fatalf("unexpected powershell command: %s", got)
+	}
+	if got := formatMissingToolsError("install", nil); strings.Contains(got, "missing prerequisite tools:") || !strings.Contains(got, "no native install method") {
+		t.Fatalf("unexpected empty missing error: %q", got)
 	}
 }

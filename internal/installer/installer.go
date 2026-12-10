@@ -132,19 +132,20 @@ func (s *Service) Install(ctx context.Context, req Request, emit func(Event)) ([
 			method, missing := s.pickMethod(h)
 			if method == nil {
 				item.Status = "failed"
-				item.Error = fmt.Sprintf("missing prerequisite tools: %s", strings.Join(missing, ", "))
+				item.Error = formatMissingToolsError("install", missing)
 				send(Event{HarnessID: h.ID, Stage: "error", Message: item.Error})
 				results = append(results, item)
 				continue
 			}
 
+			execCmd := commandForMethod(*method)
 			item.InstallCommand = method.Command
 			if req.DryRun {
 				item.Status = "dry_run"
 				send(Event{HarnessID: h.ID, Stage: "plan", Message: "[dry-run] " + method.Command})
 			} else {
 				send(Event{HarnessID: h.ID, Stage: "install", Message: "Running: " + method.Command})
-				out, err := s.shell.RunShell(ctx, method.Command)
+				out, err := s.shell.RunShell(ctx, execCmd)
 				item.Output = strings.TrimSpace(out)
 				if err != nil {
 					item.Status = "failed"
@@ -201,7 +202,7 @@ func (s *Service) Update(ctx context.Context, harnessIDs []string, dryRun bool) 
 				item.Error = "no official update command configured"
 			} else {
 				_, missing := s.pickMethodFrom(h.Update)
-				item.Error = fmt.Sprintf("missing prerequisite tools: %s", strings.Join(missing, ", "))
+				item.Error = formatMissingToolsError("update", missing)
 			}
 			results = append(results, item)
 			continue
@@ -220,7 +221,7 @@ func (s *Service) Update(ctx context.Context, harnessIDs []string, dryRun bool) 
 		var failures []string
 		for _, m := range methods {
 			item.InstallCommand = m.Command
-			out, runErr = s.shell.RunShell(ctx, m.Command)
+			out, runErr = s.shell.RunShell(ctx, commandForMethod(m))
 			if runErr == nil {
 				break
 			}
@@ -299,7 +300,7 @@ func (s *Service) Uninstall(ctx context.Context, harnessIDs []string, dryRun boo
 				item.Error = "no official uninstall command configured"
 			} else {
 				_, missing := s.pickMethodFrom(h.Uninstall)
-				item.Error = fmt.Sprintf("missing prerequisite tools: %s", strings.Join(missing, ", "))
+				item.Error = formatMissingToolsError("uninstall", missing)
 			}
 			results = append(results, item)
 			continue
@@ -321,7 +322,7 @@ func (s *Service) Uninstall(ctx context.Context, harnessIDs []string, dryRun boo
 		var lastErr error
 		for _, m := range methods {
 			ranCmds = append(ranCmds, m.Command)
-			out, runErr := s.shell.RunShell(ctx, m.Command)
+			out, runErr := s.shell.RunShell(ctx, commandForMethod(m))
 			if trimmed := strings.TrimSpace(out); trimmed != "" {
 				outputs = append(outputs, trimmed)
 			}
@@ -386,7 +387,42 @@ func methodSupportedOnOS(goos string, m registry.InstallMethod) bool {
 	if goos == "windows" && m.Kind == "shell" {
 		return false
 	}
+	if goos != "windows" && m.Kind == "powershell" {
+		return false
+	}
 	return true
+}
+
+func commandForMethod(m registry.InstallMethod) string {
+	if m.Kind == "powershell" {
+		escaped := strings.ReplaceAll(m.Command, `"`, `\"`)
+		return `powershell -NoProfile -ExecutionPolicy Bypass -Command "` + escaped + `"`
+	}
+	return m.Command
+}
+
+func formatMissingToolsError(action string, missing []string) string {
+	seen := make(map[string]bool, len(missing))
+	unique := make([]string, 0, len(missing))
+	hasNPM := false
+	for _, m := range missing {
+		if m == "" || seen[m] {
+			continue
+		}
+		seen[m] = true
+		unique = append(unique, m)
+		if m == "npm" {
+			hasNPM = true
+		}
+	}
+	if len(unique) == 0 {
+		return fmt.Sprintf("no native %s method supported on %s (use WSL2 on Windows)", action, runtime.GOOS)
+	}
+	msg := fmt.Sprintf("missing prerequisite tools: %s", strings.Join(unique, ", "))
+	if runtime.GOOS == "windows" && hasNPM {
+		msg += " (install Node.js via: winget install OpenJS.NodeJS.LTS)"
+	}
+	return msg
 }
 
 func (s *Service) availableMethods(methods []registry.InstallMethod) []registry.InstallMethod {
