@@ -6,7 +6,7 @@
 
 Sopwith Camel is a unified control hub for AI coding agent CLIs. It installs, updates, configures, and uninstalls agents through their official commands, manages Autopilot and default permission modes with automatic config backups, syncs cross-harness MCP servers and workflow skills, configures your shell `PATH`, and audits configs for bloat or duplicate aliases.
 
-Planned capabilities include subscription-based auto-updates, security patches, and AI-assisted fleet maintenance.
+Free and open source under MIT. Optional hosted Setup Sync (`Plus`) is available if you want encrypted cross-machine setup snapshots while supporting ongoing development.
 
 > **Why "Sopwith Camel"?** Named after the 1916 British biplane and inspired by the classic comic-strip idea of a pet house serving as a flying-ace home base: a cozy home where all your coding agents live, stay updated, and launch on Autopilot.
 
@@ -29,7 +29,23 @@ Sopwith Camel follows an **Autopilot-first** workflow:
 
 ## Installation
 
-### Prerequisites
+### Prebuilt Binary (No Go Required)
+
+Download the latest release binary with SHA256 verification:
+
+```bash
+# Linux / macOS / WSL2
+curl -fsSL https://raw.githubusercontent.com/chunnylab/sopwith-camel/main/scripts/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/chunnylab/sopwith-camel/main/scripts/install.ps1 | iex
+```
+
+You can also download archives directly from [GitHub Releases](https://github.com/chunnylab/sopwith-camel/releases).
+
+### Build from Source (Prerequisites)
 
 - **Git** (`git`)
 - **Go 1.22+** (`go`)
@@ -80,6 +96,18 @@ go build -o sopwith-camel.exe ./cmd/sopwith-camel
 On native Windows, `sopwith-camel.exe` executes installers with `cmd.exe /C` and skips Unix-only `curl | bash` methods. Use WSL2 if you need Linux shell installers.
 
 ## Quick Start
+
+### Interactive Terminal Wizard (TUI)
+
+Run the keyboard-driven wizard directly in your terminal (works over SSH, containers, WSL2, macOS, and Windows):
+
+```bash
+sopwith-camel tui
+# Preview without modifying files:
+sopwith-camel tui --dry-run
+```
+
+Controls: `Up`/`Down` (or `j`/`k`) to move, `Space` to toggle checkboxes, `Enter` to confirm/advance, `b` or `Esc` to go back, `q` to quit.
 
 ### Web GUI
 
