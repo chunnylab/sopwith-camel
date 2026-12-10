@@ -324,10 +324,10 @@ const page = (title: string, bodyHtml: string, activeNav: 'home' | 'portal' | 'w
 			`<nav class="nav"><div class="nav-in">` +
 			`<a class="brand" href="/">Sopwith Camel <span class="brand-badge">v0.1.0</span></a>` +
 			`<div class="nav-links">` +
-			`<a class="nav-link ${activeNav === 'home' ? 'is-active' : ''}" href="/">Plans</a>` +
+			`<a class="nav-link ${activeNav === 'home' ? 'is-active' : ''}" href="/">Overview</a>` +
 			`<a class="nav-link ${activeNav === 'portal' ? 'is-active' : ''}" href="/portal">Customer Portal</a>` +
 			`<a class="nav-link" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">GitHub</a>` +
-			`<a class="btn btn-primary btn-sm" href="/checkout">Try free 1 week</a>` +
+			`<a class="btn btn-secondary btn-sm" href="https://chunnylab.com/products/sopwith-camel/">Docs &amp; Guide</a>` +
 			`</div></div></nav>` +
 			`<main class="wrap">${bodyHtml}</main>` +
 			`<script>document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{navigator.clipboard?.writeText(b.dataset.copy);const t=b.textContent;b.textContent='Copied';setTimeout(()=>b.textContent=t,1500)}));</script>` +
@@ -340,64 +340,54 @@ function handleLanding(req: Request): Response {
 		return json({ service: 'sopwith-camel-sync', ok: true });
 	}
 	return page(
-		'Sopwith Camel Plus — AI Coding Agent Hub & Setup Sync',
-		`<h1>One home for your AI coding agents.</h1>` +
-			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Core CLI &amp; Web Hub are free forever.</p>` +
+		'Sopwith Camel — Open-Source AI Agent Hub & Optional Plus Sync',
+		`<h1>Open-source setup for your AI coding agents.</h1>` +
+			`<p class="lead">Install, update, and configure Claude Code, Codex, OpenCode, Cursor, Antigravity, and Copilot in Autopilot mode. Free and open source under MIT. Optional Plus adds hosted Setup Sync and helps support development.</p>` +
 			`<div class="hero-actions">` +
-			`<a class="btn btn-primary" href="/checkout?plan=yearly">Try Plus free for 7 days</a>` +
+			`<a class="btn btn-primary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Open Source</a>` +
 			`<a class="btn btn-secondary" href="/portal">Customer Portal</a>` +
 			`<a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel" target="_blank" rel="noopener">View on GitHub</a>` +
 			`</div>` +
-			`<div class="bill-toggle" role="group" aria-label="Billing cycle">` +
-			`<button type="button" class="bill-btn" id="bill-q" data-plan="quarterly">Quarterly</button>` +
-			`<button type="button" class="bill-btn is-active" id="bill-y" data-plan="yearly">Yearly <span class="save-pill">Save 58%</span></button>` +
+			`<div class="bill-toggle" role="group" aria-label="Supporter billing cycle">` +
+			`<button type="button" class="bill-btn" id="bill-q" data-plan="quarterly">3 Months</button>` +
+			`<button type="button" class="bill-btn is-active" id="bill-y" data-plan="yearly">Yearly</button>` +
 			`</div>` +
 			`<div class="grid-2">` +
-			`<div class="card"><h2>Free</h2><div class="price-row"><span class="price-big">$0</span><span class="price-sub">forever · open source</span></div>` +
-			`<p class="muted">Everything you need to set up and manage AI agents on one machine.</p>` +
+			`<div class="card"><h2>Open Source</h2><div class="price-row"><span class="price-big">$0</span><span class="price-sub">MIT · free forever</span></div>` +
+			`<p class="muted">The complete installer, Web GUI Hub, Autopilot config, backups, and local Auto-Update.</p>` +
 			`<ul class="ul-clean">` +
 			`<li><span class="ck">✓</span>Install, update &amp; uninstall Tier 1 CLIs</li>` +
 			`<li><span class="ck">✓</span>Autopilot (yolo) &amp; Safe config + PATH shims</li>` +
 			`<li><span class="ck">✓</span>Automatic config backups &amp; diagnostic logs</li>` +
-			`<li><span class="ck">✓</span>MCP add-ons &amp; workflow skills sync</li>` +
-			`<li><span class="ck">✓</span>Customer Portal access</li>` +
-			`</ul><a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Install Free</a></div>` +
-			`<div class="card card-pro"><span class="pop-tag">MOST POPULAR</span><h2>Plus</h2>` +
-			`<div class="price-row"><span class="strike" id="pro-strike">$1.00</span><span class="price-big" id="pro-price">$0.42</span><span class="price-sub">/ mo</span></div>` +
-			`<p class="muted" id="pro-bill-note">Billed <strong>$5/year</strong> (regularly $10) · Try free for 7 days · <strong>Cancel anytime</strong></p>` +
+			`<li><span class="ck">✓</span>Local Auto-Update &amp; MCP/skills sync</li>` +
+			`<li><span class="ck">✓</span>Full source code on GitHub</li>` +
+			`</ul><a class="btn btn-secondary" href="https://github.com/chunnylab/sopwith-camel#installation" target="_blank" rel="noopener">Get Started Free</a></div>` +
+			`<div class="card"><h2>Optional Plus</h2>` +
+			`<div class="price-row"><span class="price-big" id="pro-price">$0.42</span><span class="price-sub">/ mo</span></div>` +
+			`<p class="muted" id="pro-bill-note">Billed <strong>$5/year</strong> · Optional 7-day trial · Cancel anytime. Helps cover sync hosting and support development.</p>` +
 			`<ul class="ul-clean">` +
-			`<li><span class="ck">✓</span>Everything in Free</li>` +
-			`<li><span class="ck">✓</span>Scheduled background Auto-Update</li>` +
-			`<li><span class="ck">✓</span>Encrypted Setup Sync across unlimited machines</li>` +
-			`<li><span class="ck">✓</span>Priority registry updates &amp; key rotation</li>` +
-			`</ul><a class="btn btn-primary" id="pro-cta" href="/checkout?plan=yearly">Start 7-day free trial · Cancel anytime</a></div>` +
+			`<li><span class="ck">✓</span>Everything in Open Source</li>` +
+			`<li><span class="ck">✓</span>Hosted zero-knowledge Setup Sync across machines</li>` +
+			`<li><span class="ck">✓</span>Customer Portal &amp; instant key rotation</li>` +
+			`<li><span class="ck">✓</span>Supports ongoing maintenance &amp; new CLIs</li>` +
+			`</ul><a class="btn btn-secondary" id="pro-cta" href="/checkout?plan=yearly">Support with Plus ($5/yr)</a></div>` +
 			`</div>` +
-			`<h2>Compare plans</h2>` +
-			`<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Free ($0)</th><th class="pro-col">Plus (from $0.42/mo · billed yearly)</th></tr></thead><tbody>` +
-			`<tr class="grp-row"><td colspan="3">Core CLI &amp; Account</td></tr>` +
-			`<tr><td>Install, update &amp; uninstall Tier 1 agents</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
-			`<tr><td>Autopilot (<code>yolo</code>) &amp; Safe permission modes</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
-			`<tr><td>Automatic config backups &amp; rollback</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
-			`<tr><td>Web GUI Hub, Headless CLI &amp; Customer Portal</td><td><span class="ck">✓</span></td><td class="pro-col"><span class="ck">✓</span></td></tr>` +
-			`<tr class="grp-row"><td colspan="3">Automation &amp; Multi-Machine Sync</td></tr>` +
-			`<tr><td>Scheduled background Auto-Update (cron / Task Scheduler)</td><td class="muted">Manual CLI only</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
-			`<tr><td>Encrypted Setup Sync across PC, WSL2, macOS &amp; Linux</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
-			`<tr><td>Zero-knowledge AES-256-GCM client encryption</td><td class="muted">—</td><td class="pro-col"><span class="ck">✓</span> Included</td></tr>` +
-			`</tbody></table></div>` +
 			`<div class="trust-grid">` +
+			`<div class="trust-item"><h3>Open Source First</h3><p class="muted">Every local feature works without an account or license key. Plus only unlocks hosted cross-machine sync.</p></div>` +
 			`<div class="trust-item"><h3>Zero-Knowledge Sync</h3><p class="muted">Snapshots are encrypted on your machine with PBKDF2-SHA256 + AES-256-GCM before upload. We never see your keys or configs.</p></div>` +
-			`<div class="trust-item"><h3>No Project Git Needed</h3><p class="muted">Setup Sync only carries your agent list, MCP plugins, skills, and permission modes. Your project code stays untouched.</p></div>` +
-			`<div class="trust-item"><h3>Cancel Anytime</h3><p class="muted">Try free for 7 days. Cancel during the trial and pay $0, while keeping full Plus access until day 7.</p></div>` +
+			`<div class="trust-item"><h3>Low-Pressure Trial</h3><p class="muted">Includes a 7-day trial. If you cancel before day 7, you pay $0 and keep access until the trial ends.</p></div>` +
 			`</div>` +
 			`<h2>FAQ</h2>` +
-			`<details><summary>How does the 7-day free trial and cancellation work?</summary><p>Start checkout with Stripe and pay $0 today. If you cancel anytime during the 7-day trial, you are never charged and your license remains valid until the end of your 7-day trial period.</p></details>` +
-			`<details><summary>How much is Plus after the trial?</summary><p>Choose Yearly at $5/year ($0.42/mo) or Quarterly at $3 every 3 months ($1.00/mo). Cancel anytime from the Stripe Billing link in Customer Portal.</p></details>` +
+			`<details><summary>Do I need Plus to use Sopwith Camel?</summary><p>No. Installing agents, Autopilot config, MCP/skills sync, backups, and local Auto-Update are completely free and open source.</p></details>` +
+			`<details><summary>What does Plus include?</summary><p>Hosted encrypted Setup Sync (<code>setup push</code> / <code>pull</code>) across PC, WSL2, macOS, and Linux, plus supporting the developer. $5/year ($0.42/mo) or $3 every 3 months ($1.00/mo).</p></details>` +
+			`<details><summary>How do the 7-day trial and cancellation work?</summary><p>You pay $0 at checkout. Cancel anytime from Customer Portal; your key stays valid until the end of the 7-day trial or current billing period.</p></details>` +
 			`<details><summary>Does Setup Sync upload my project files or chat history?</summary><p>No. It only snapshots installed agent IDs, Autopilot/Safe mode, MCP add-ons, and skill IDs.</p></details>` +
 			`<script>` +
-			`(function(){var q=document.getElementById('bill-q'),y=document.getElementById('bill-y'),s=document.getElementById('pro-strike'),p=document.getElementById('pro-price'),n=document.getElementById('pro-bill-note'),c=document.getElementById('pro-cta');` +
+			`(function(){var q=document.getElementById('bill-q'),y=document.getElementById('bill-y'),p=document.getElementById('pro-price'),n=document.getElementById('pro-bill-note'),c=document.getElementById('pro-cta');` +
 			`function set(plan){var isY=plan==='yearly';q.classList.toggle('is-active',!isY);y.classList.toggle('is-active',isY);` +
-			`s.textContent=isY?'$1.00':'$1.50';p.textContent=isY?'$0.42':'$1.00';` +
-			`n.innerHTML=isY?'Billed <strong>$5/year</strong> (regularly $10) · Try free for 7 days · <strong>Cancel anytime</strong>':'Billed <strong>$3 every 3 months</strong> · Try free for 7 days · <strong>Cancel anytime</strong>';` +
+			`p.textContent=isY?'$0.42':'$1.00';` +
+			`n.innerHTML=isY?'Billed <strong>$5/year</strong> · Optional 7-day trial · Cancel anytime. Helps cover sync hosting and support development.':'Billed <strong>$3 every 3 months</strong> · Optional 7-day trial · Cancel anytime. Helps cover sync hosting and support development.';` +
+			`c.textContent=isY?'Support with Plus ($5/yr)':'Support with Plus ($3/3 mo)';` +
 			`c.href='/checkout?plan='+plan;}` +
 			`q.addEventListener('click',function(){set('quarterly')});y.addEventListener('click',function(){set('yearly')});})();` +
 			`</script>`,
@@ -446,7 +436,7 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 				`<input type="hidden" name="action" value="view" />` +
 				`<div class="hero-actions" style="margin:0">` +
 				`<button class="btn btn-primary" type="submit">Open My Products</button>` +
-				`<a class="btn btn-secondary" href="/checkout">Need a license? Try free 1 week</a>` +
+				`<a class="btn btn-secondary" href="/">Back to Overview</a>` +
 				`</div></form>`,
 			'portal',
 		);
@@ -519,7 +509,7 @@ async function handlePortal(req: Request, env: Env): Promise<Response> {
 		'My Products — Sopwith Camel',
 		`<h1>My Products</h1>` +
 			`<div class="card">` +
-			`<div class="portal-head"><div><h2>Sopwith Camel Plus</h2><p class="muted" style="margin:0">Try free 7 days · $0.42/mo (billed $5/yr) · Cancel anytime</p></div>` +
+			`<div class="portal-head"><div><h2>Sopwith Camel Plus</h2><p class="muted" style="margin:0">Optional Setup Sync &amp; developer support · Cancel anytime</p></div>` +
 			`<span class="pill ${active ? 'pill-ok' : 'pill-warn'}">${active ? 'Active' : 'Expired'}</span></div>` +
 			`<div class="portal-meta">` +
 			`<div class="meta-box"><div class="meta-lbl">Valid Until</div><div class="meta-val">${exp}</div></div>` +

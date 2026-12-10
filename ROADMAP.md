@@ -1,6 +1,6 @@
 # Sopwith Camel Roadmap
 
-Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a keyboard-driven terminal TUI, ship standalone compiled desktop binaries for PC, and introduce an optional Plus plan for Auto-Update scheduling and Setup Sync.
+Sopwith Camel is built in stages as an open-source (MIT) project: start with a reliable Web GUI installer, add a keyboard-driven terminal TUI, ship standalone compiled desktop binaries for PC, and offer an optional Plus supporter tier for hosted Setup Sync.
 
 ## v0.1.x - Web GUI Edition (Current)
 
@@ -23,11 +23,9 @@ Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a
 - Prebuilt binary releases on GitHub Releases for Windows (`.exe`), macOS, and Linux (no Go toolchain required to install)
 - Standalone desktop wrapper (native window and system tray hub) so PC users can double-click and manage agents without opening a browser tab
 
-## v1.0+ - Plus Plan ($0.42/mo billed $5/year, or $3/quarter)
+## Optional Plus Supporter Tier ($5/year or $3/3 months)
 
-The core installer, Autopilot configuration, local backups, Manage Hub, and Customer Portal remain free. The optional Plus plan (7-day free trial, cancel anytime) focuses on **Auto-Update + Setup Sync** for multi-machine users:
+All local features (installer, Autopilot configuration, local backups, Manage Hub, and local Auto-Update) remain free and open source. Optional Plus (7-day trial, cancel anytime) funds sync hosting and ongoing development:
 
-- **Auto-Update and security patch alerts**: Background checks for new CLI versions and urgent security fixes with one-click or scheduled upgrades
-- **Setup Sync (cloud setup backup)**: Sync installed agents, MCP servers, workflow skills, and Autopilot settings across PC, laptop, WSL2, and remote Linux boxes using client-side encrypted JSON snapshots (zero-knowledge storage; no project Git repository required)
-- **AI-assisted config doctor**: Automated diagnostics for broken PATH entries, conflicting shell aliases, and vendor config migrations
-- **Priority registry updates**: Fast-tracked installer and flag updates when agent vendors change upstream install scripts or CLI options
+- **Setup Sync (hosted setup backup)**: Sync installed agents, MCP servers, workflow skills, and Autopilot settings across PC, laptop, WSL2, and remote Linux boxes using client-side encrypted JSON snapshots (zero-knowledge storage; no project Git repository required)
+- **Customer Portal**: Manage keys, rotate sync keys, and cancel or update billing without losing access before the current period ends
