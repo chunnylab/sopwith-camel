@@ -33,17 +33,23 @@ Sopwith Camel follows an **Autopilot-first** workflow:
 
 - **Git** (`git`)
 - **Go 1.22+** (`go`)
-- **Runtime tools for target CLIs** (`curl`, `bash`, and `nodejs` / `npm` where required by an agent's official installer)
+- **Runtime tools for target CLIs** (`curl`, `bash` on Linux/macOS/WSL2, and `nodejs` / `npm` where required by an agent's official installer)
 
-On a fresh Ubuntu or Debian machine:
+### Linux and WSL2
+
+Install prerequisites by distribution:
 
 ```bash
+# Ubuntu 24.04+ / WSL2 Ubuntu
 sudo apt-get update && sudo apt-get install -y curl git golang-go
+
+# Fedora
+sudo dnf install -y curl git golang
 ```
 
-If your distro packages an older Go release, install Go 1.22+ from [go.dev/dl](https://go.dev/dl/).
+Debian 12 and older distros package Go < 1.22 in `apt`; install Go 1.22+ from [go.dev/dl](https://go.dev/dl/) after installing `curl` and `git`.
 
-### Build from Source
+Clone and build:
 
 ```bash
 git clone https://github.com/chunnylab/sopwith-camel.git
@@ -57,6 +63,21 @@ Optional: install the binary into `~/.local/bin` so `sopwith-camel` runs from an
 mkdir -p ~/.local/bin
 cp sopwith-camel ~/.local/bin/sopwith-camel
 ```
+
+### Windows (Native PowerShell)
+
+Install [Git for Windows](https://git-scm.com/downloads/win), [Go 1.22+](https://go.dev/dl/), and [Node.js](https://nodejs.org/) (required for `npm`-based agents such as Codex CLI; ensure `%APPDATA%\npm` is in `PATH`).
+
+Clone and build in PowerShell:
+
+```powershell
+git clone https://github.com/chunnylab/sopwith-camel.git
+cd sopwith-camel
+go build -o sopwith-camel.exe ./cmd/sopwith-camel
+.\sopwith-camel.exe
+```
+
+On native Windows, `sopwith-camel.exe` executes installers with `cmd.exe /C` and skips Unix-only `curl | bash` methods. Use WSL2 if you need Linux shell installers.
 
 ## Quick Start
 
