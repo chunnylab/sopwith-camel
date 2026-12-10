@@ -25,6 +25,8 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
 )
 
+var version = "0.1.0"
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "sopwith-camel: %v\n", err)
@@ -33,6 +35,11 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) > 0 && (args[0] == "-v" || args[0] == "--version") {
+		fmt.Printf("sopwith-camel v%s (web)\n", version)
+		return nil
+	}
+
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("resolve home directory: %w", err)
@@ -87,6 +94,9 @@ func run(args []string) error {
 		return runAudit(rest, auditEng)
 	case "rollback":
 		return runRollback(rest, store)
+	case "version":
+		fmt.Printf("sopwith-camel v%s (web)\n", version)
+		return nil
 	case "help", "-h", "--help":
 		printUsage()
 		return nil
@@ -105,6 +115,7 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 
 	addr := net.JoinHostPort(*bind, fmt.Sprintf("%d", *port))
 	srv := server.New(cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
+	srv.SetVersion(version)
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),

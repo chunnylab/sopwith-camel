@@ -126,3 +126,7 @@ Sopwith Camel manages installation, permission configuration, MCP/skill syncing,
 - **Zero runtime proxying:** For `claude`, `codex`, and `opencode`, Sopwith Camel patches only the static permission keys in the harness config file (`settings.json`, `config.toml`, `opencode.json`). For `agy`, `cursor`, and `copilot`, the wrapper shim in `~/.sopwith-camel/bin/` performs a direct `exec` to the real binary (passing the Autopilot flag unless `SOPWITH_SAFE=1`) without intercepting I/O or session state.
 - **Separate shared memory (opt-in):** Enabling `memory-mcp` configures the official `@modelcontextprotocol/server-memory` server to share facts across harnesses via `~/.agents/memory.jsonl` on demand, leaving native session histories isolated per tool.
 - **Reversible config-only backups:** Snapshots in `~/.sopwith-camel/backups/` cover only edited config files and shell profiles, never runtime session data.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the release plan covering the Web GUI (`v0.1.0`), the Interactive CLI/TUI installer (`v0.2.x`), the compiled PC desktop app (`v0.3.x`), and the optional $3/year Supporter plan.

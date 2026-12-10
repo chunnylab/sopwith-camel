@@ -123,6 +123,17 @@ code {
   letter-spacing: -0.02em;
 }
 
+.brand-version {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-subtle, #f2efe9);
+  border: 1px solid var(--border, #e5e0d8);
+  border-radius: 999px;
+  padding: 2px 8px;
+  letter-spacing: 0.01em;
+}
+
 /* Progress indicator */
 .progress-wrap {
   background: #fcfbf9;

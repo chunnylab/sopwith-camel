@@ -1,0 +1,31 @@
+# Sopwith Camel Roadmap
+
+Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a keyboard-driven terminal TUI, ship standalone compiled desktop binaries for PC, and introduce an optional $3/year Supporter plan for fleet maintenance.
+
+## v0.1.x - Web GUI Edition (Current)
+
+- Embedded single-binary Go server and Web UI (`v0.1.0 · Web`)
+- Autopilot-first Setup Wizard and Manage Hub for `claude`, `agy`, `codex`, `opencode`, `cursor`, and `copilot`
+- Headless CLI commands (`list`, `scan`, `doctor`, `install`, `update`, `unregister`, `uninstall`, `sync`, `audit`, `rollback`, `version`)
+- Automatic config snapshots in `~/.sopwith-camel/backups/` and diagnostic logs in `~/.sopwith-camel/logs/events.jsonl`
+- Verified on Linux (Ubuntu, Fedora, Debian with Go 1.22+), WSL2, and native Windows
+
+## v0.2.x - Interactive CLI / TUI Installer
+
+- Full-screen terminal wizard (`sopwith-camel tui`) built for SSH, containers, and keyboard-only workflows
+- Arrow-key navigation, `Space` multi-select checkboxes for agents and packs, and `Enter` Next/Back steps
+- Live step-by-step progress output and doctor summary directly in the terminal
+
+## v0.3.x - Compiled Native Desktop App (PC First)
+
+- Prebuilt binary releases on GitHub Releases for Windows (`.exe`), macOS, and Linux (no Go toolchain required to install)
+- Standalone desktop wrapper (native window and system tray hub) so PC users can double-click and manage agents without opening a browser tab
+
+## v1.0+ - Supporter / Pro Plan ($3/year)
+
+The core installer, Autopilot configuration, backups, and local Manage Hub remain free and open source. The optional $3/year plan funds ongoing maintenance and adds convenience features for multi-machine users:
+
+- **Scheduled auto-updates and security patch alerts**: Background checks for new CLI versions and urgent security fixes with one-click or scheduled upgrades
+- **Encrypted multi-machine profile sync**: Sync MCP servers, workflow skills, and Autopilot preferences across PC, laptop, WSL2, and remote Linux boxes
+- **AI-assisted config doctor**: Automated diagnostics for broken PATH entries, conflicting shell aliases, and vendor config migrations
+- **Priority registry updates**: Fast-tracked installer and flag updates when agent vendors change upstream install scripts or CLI options

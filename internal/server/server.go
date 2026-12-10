@@ -32,6 +32,7 @@ type Server struct {
 	logs         *diaglog.Store
 	homeDir      string
 	workspaceDir string
+	version      string
 }
 
 func New(
@@ -53,7 +54,21 @@ func New(
 		logs:         diaglog.NewStore(filepath.Join(homeDir, ".sopwith-camel", "logs")),
 		homeDir:      homeDir,
 		workspaceDir: workspaceDir,
+		version:      "0.1.0",
 	}
+}
+
+func (s *Server) SetVersion(v string) {
+	if strings.TrimSpace(v) != "" {
+		s.version = strings.TrimSpace(v)
+	}
+}
+
+func (s *Server) appVersion() string {
+	if s.version == "" {
+		return "0.1.0"
+	}
+	return s.version
 }
 
 func (s *Server) Handler() http.Handler {
@@ -140,6 +155,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
+		"version":   s.appVersion(),
 		"harnesses": harnesses,
 		"packs":     s.addons.ListPacks(),
 		"addons":    s.addons.ListAddons(),

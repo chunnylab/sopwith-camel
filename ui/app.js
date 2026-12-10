@@ -316,6 +316,10 @@ async function fetchState() {
     const res = await fetch("/api/state");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.data = await res.json();
+    const versionEl = document.getElementById("brand-version");
+    if (versionEl && state.data.version) {
+      versionEl.textContent = `v${state.data.version} · Web`;
+    }
     state.bootLoading = false;
     state.bootError = "";
 
