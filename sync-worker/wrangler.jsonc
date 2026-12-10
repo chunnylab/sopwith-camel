@@ -2,7 +2,7 @@
   "name": "sopwith-camel-sync",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  "routes": [{ "pattern": "sync.chunnylab.com", "custom_domain": true }],
+  "routes": [{ "pattern": "sopwith.chunnylab.com", "custom_domain": true }],
   "d1_databases": [
     {
       "binding": "DB",

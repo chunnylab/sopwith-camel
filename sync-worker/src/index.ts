@@ -256,16 +256,16 @@ export default {
 					return json({ service: 'sopwith-camel-sync', ok: true });
 				case '/welcome':
 					return await handleWelcome(url, env);
-				case '/v1/stripe/webhook':
+				case '/sync/v1/stripe/webhook':
 					return await handleStripe(req, env);
-				case '/v1/admin/license':
+				case '/sync/v1/admin/license':
 					return await handleAdminLicense(req, env);
-				case '/v1/license': {
+				case '/sync/v1/license': {
 					const lic = await authenticate(req, env);
 					if (lic instanceof Response) return lic;
 					return json({ active: true, expiresAt: new Date(lic.expires_at).toISOString() });
 				}
-				case '/v1/snapshot': {
+				case '/sync/v1/snapshot': {
 					const lic = await authenticate(req, env);
 					if (lic instanceof Response) return lic;
 					return await handleSnapshot(req, env, lic);

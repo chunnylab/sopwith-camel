@@ -165,7 +165,7 @@ Setup Sync carries your agent list, permission modes, MCP add-ons, and skills to
 
 ### Hosted service and self-hosting
 
-By default `setup login` talks to `https://sync.chunnylab.com` (see [sync-worker](sync-worker/README.md) for the Cloudflare Worker that powers it, including the Stripe setup). You can also run the same API from the Go binary:
+By default `setup login` talks to `https://sopwith.chunnylab.com/sync` (see [sync-worker](sync-worker/README.md) for the Cloudflare Worker that powers it, including the Stripe setup). You can also run the same API from the Go binary:
 
 ```bash
 ./sopwith-camel setup license --data ./setup-sync-data --days 365 --note "customer@example.com"
