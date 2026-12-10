@@ -23,9 +23,9 @@ Sopwith Camel is built in stages: start with a reliable Web GUI installer, add a
 
 ## v1.0+ - Supporter / Pro Plan ($3/year)
 
-The core installer, Autopilot configuration, backups, and local Manage Hub remain free and open source. The optional $3/year plan funds ongoing maintenance and adds convenience features for multi-machine users:
+The core installer, Autopilot configuration, local backups, and Manage Hub remain free and open source. The optional $3/year plan focuses on **Auto-Update + Setup Sync** for multi-machine users:
 
-- **Scheduled auto-updates and security patch alerts**: Background checks for new CLI versions and urgent security fixes with one-click or scheduled upgrades
-- **Encrypted multi-machine profile sync**: Sync MCP servers, workflow skills, and Autopilot preferences across PC, laptop, WSL2, and remote Linux boxes
+- **Auto-Update and security patch alerts**: Background checks for new CLI versions and urgent security fixes with one-click or scheduled upgrades
+- **Setup Sync (cloud setup backup)**: Sync installed agents, MCP servers, workflow skills, and Autopilot settings across PC, laptop, WSL2, and remote Linux boxes using client-side encrypted JSON snapshots (zero-knowledge storage; no project Git repository required)
 - **AI-assisted config doctor**: Automated diagnostics for broken PATH entries, conflicting shell aliases, and vendor config migrations
 - **Priority registry updates**: Fast-tracked installer and flag updates when agent vendors change upstream install scripts or CLI options
