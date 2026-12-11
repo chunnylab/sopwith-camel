@@ -12,9 +12,12 @@ Free and open source under MIT. Optional hosted Setup Sync (`Plus`) is available
 
 ## Core Concepts
 
-![Sopwith Camel Core Concepts](docs/core-concepts.excalidraw.svg)
+![Without Sopwith Camel vs. With Sopwith Camel](docs/core-concepts-comic.jpg)
 
-Editable Excalidraw source: [docs/core-concepts.excalidraw](docs/core-concepts.excalidraw) (you can also open `docs/core-concepts.excalidraw.svg` directly in [excalidraw.com](https://excalidraw.com) or VS Code).
+- **Autopilot by Default**: Configures agents to edit and run smoothly instead of stopping on every `"Allow edit? [y/N]"` prompt (Safe mode remains one click away).
+- **Pre-Wired Skills & MCP**: Installs shared MCP servers and essential workflow skills (including `superpowers` and testing workflows) across all selected CLIs.
+- **Auto-Update**: Keeps installed agent CLIs up to date on demand or on a schedule.
+- **Config Backups & Restore**: Snapshots agent config files and shell profiles (`~/.sopwith-camel/backups/`) before writing, without touching your project code.
 
 ## Autopilot-First Direction
 
