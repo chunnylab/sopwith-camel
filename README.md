@@ -118,18 +118,18 @@ sopwith-camel tui
 sopwith-camel tui --dry-run
 ```
 
-Controls: `Up`/`Down` (or `j`/`k`) to move, `Space` to toggle checkboxes, `Enter` to confirm/advance, `b` or `Esc` to go back, `q` to quit.
+Controls: `Up`/`Down` (or `j`/`k`) to move, `Enter` to toggle checkboxes/radios or activate actions (select `Done / Next ->` at the bottom to advance), `b` or `Esc` to go back, `q` to quit.
 
 ### Web GUI
 
-Launch the embedded Web GUI (opens Manage Hub automatically if agents are already installed):
+Launch the embedded Web GUI (automatically opens your browser and shows the Manage Hub if agents are already installed):
 
 ```bash
-# Local workstation
-./sopwith-camel
+# Local workstation (auto-opens browser)
+sopwith-camel
 
-# Remote / VPN / container access (bind all interfaces)
-./sopwith-camel --bind 0.0.0.0 --port 4242
+# Remote / VPN / container access (bind all interfaces without opening a local browser)
+sopwith-camel --bind 0.0.0.0 --port 4242 --no-open
 ```
 
 Open `http://127.0.0.1:4242` locally, or `http://<your-vpn-or-host-ip>:4242` when accessing remotely.
@@ -147,6 +147,41 @@ Open `http://127.0.0.1:4242` locally, or `http://<your-vpn-or-host-ip>:4242` whe
 ./sopwith-camel audit --fix
 ./sopwith-camel rollback
 ```
+
+## Uninstall
+
+### 1. Remove managed agents or shims (optional)
+
+Before removing `sopwith-camel`, you can unregister Sopwith Camel shims/configs (keeps the agent binaries) or uninstall the agents completely via `sopwith-camel tui` (**Modify Installed Agents**) or headless CLI:
+
+```bash
+# Remove Sopwith Camel shims/configs only
+sopwith-camel unregister claude agy codex
+
+# Or uninstall agent CLIs completely
+sopwith-camel uninstall claude agy codex
+
+# Disable scheduled Auto-Update if enabled
+sopwith-camel autoupdate disable
+```
+
+### 2. Uninstall Sopwith Camel
+
+```bash
+# Linux / macOS / WSL2
+rm -f ~/.local/bin/sopwith-camel
+# Optional: remove local backups, logs, wrapper shims, and Setup Sync config
+rm -rf ~/.sopwith-camel
+```
+
+```powershell
+# Windows (PowerShell)
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\sopwith-camel"
+# Optional: remove local backups, logs, wrapper shims, and Setup Sync config
+Remove-Item -Recurse -Force "$env:USERPROFILE\.sopwith-camel"
+```
+
+If you added `~/.local/bin` or `%LOCALAPPDATA%\sopwith-camel\bin` to your shell `PATH` manually, you can remove that line from your shell profile or Windows User PATH.
 
 ## Backups and Diagnostic Logs
 
