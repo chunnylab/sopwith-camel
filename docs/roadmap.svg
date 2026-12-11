@@ -27,7 +27,7 @@
   <path d="M 39.7 289.1 Q 235.6 290.5 431.6 290.0 Q 429.9 350.3 428.7 410.6 Q 233.7 410.1 38.8 412.4 Q 38.8 350.8 39.7 289.1 Z" fill="none" stroke="#2d2d2d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M 42.4 289.5 Q 237.3 289.3 432.3 290.6 Q 431.2 351.3 429.2 412.1 Q 235.3 410.6 41.4 411.5 Q 41.7 350.5 42.4 289.5 Z" fill="none" stroke="#2d2d2d" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>
   <rect x="344" y="302" width="72" height="22" rx="11" fill="#d4edda" stroke="#155724" stroke-width="1.4"/><text x="380.0" y="317" text-anchor="middle" font-size="11" font-weight="700" fill="#155724">DONE</text>
-  <rect x="276" y="303" width="62" height="22" rx="11" fill="#f4efe6" stroke="#7a6f5d" stroke-width="1.4"/><text x="307.0" y="318" text-anchor="middle" font-size="10" font-weight="700" fill="#7a6f5d">paid plan</text>
+  <text x="307.0" y="307" text-anchor="middle" font-size="9.5" font-weight="600" fill="#5a5a5a" opacity="0.32">paid plan</text>
   <text x="58" y="320" font-size="16" font-weight="700" fill="#1f1f1f">3. Hosted Setup Sync</text>
   <text x="58" y="348" font-size="13" fill="#3a3a3a">• Zero-knowledge AES-256-GCM snapshots</text>
   <text x="58" y="372" font-size="13" fill="#3a3a3a">• Sync agents, MCP &amp; skills across machines</text>
