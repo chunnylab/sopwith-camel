@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configaudit"
 	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
 	"github.com/sopwith-camel/sopwith-camel/internal/doctor"
 	"github.com/sopwith-camel/sopwith-camel/internal/installer"
@@ -31,9 +32,10 @@ func testDeps(t *testing.T) Deps {
 	doc := doctor.NewChecker(home, patcher)
 	inst := installer.NewService(cat, patcher)
 	syncEng := syncer.NewEngine(home, addons, store)
+	auditEng := configaudit.NewEngine(home, addons, store)
 
 	return Deps{
-		Version:      "0.2.0",
+		Version:      "0.3.4",
 		HomeDir:      home,
 		WorkspaceDir: home,
 		DryRun:       true,
@@ -43,7 +45,29 @@ func testDeps(t *testing.T) Deps {
 		Installer:    inst,
 		Patcher:      patcher,
 		Syncer:       syncEng,
+		Audit:        auditEng,
+		Backups:      store,
 	}
+}
+
+func moveToAction(w *Wizard, id string) bool {
+	for i, it := range w.menu.items {
+		if it.kind == kindAction && it.id == id {
+			w.menu.cursor = i
+			return true
+		}
+	}
+	return false
+}
+
+func moveToItem(w *Wizard, group, id string) bool {
+	for i, it := range w.menu.items {
+		if it.group == group && it.id == id {
+			w.menu.cursor = i
+			return true
+		}
+	}
+	return false
 }
 
 func TestReadKey(t *testing.T) {
@@ -60,65 +84,145 @@ func TestReadKey(t *testing.T) {
 	}
 }
 
-func TestWizardAutopilotDefaultAndNavigation(t *testing.T) {
+func TestWizardEnterFirstToggleAndNavigation(t *testing.T) {
 	w := NewWizard(context.Background(), testDeps(t))
+	if w.screen != ScreenHome {
+		t.Fatalf("expected ScreenHome, got %v", w.screen)
+	}
 	if w.SelectedMode() != configpatch.ModeYolo {
 		t.Fatalf("expected Autopilot (yolo) default, got %v", w.SelectedMode())
 	}
 
-	// StepWelcome -> StepHarnesses
-	done, exec := w.HandleKey(KeyEnter)
-	if done || exec || w.step != StepHarnesses {
-		t.Fatalf("expected StepHarnesses, got step=%v done=%v exec=%v", w.step, done, exec)
+	// Home -> Install flow -> ScreenAgents
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenAgents {
+		t.Fatalf("expected ScreenAgents, got %v", w.screen)
 	}
 
-	// StepHarnesses -> StepMode -> toggle Safe -> Back -> StepMode -> back to Autopilot -> StepAddons -> StepConfirm
+	// Pressing Enter on first agent toggles it instead of advancing.
+	firstID := w.menu.items[w.menu.cursor].id
+	wasOn := w.menu.items[w.menu.cursor].on
 	w.HandleKey(KeyEnter)
-	if w.step != StepMode {
-		t.Fatalf("expected StepMode, got %v", w.step)
+	if w.screen != ScreenAgents || w.menu.items[w.menu.cursor].on == wasOn {
+		t.Fatalf("expected Enter to toggle %s in place", firstID)
 	}
-	w.HandleKey(KeyDown)
-	if w.SelectedMode() != configpatch.ModeSafe {
-		t.Fatalf("expected Safe after KeyDown")
-	}
-	w.HandleKey(KeyUp)
-	if w.SelectedMode() != configpatch.ModeYolo {
-		t.Fatalf("expected Autopilot after KeyUp")
-	}
+	// Toggle it back on.
 	w.HandleKey(KeyEnter)
-	if w.step != StepAddons {
-		t.Fatalf("expected StepAddons, got %v", w.step)
+
+	// Move to bottom "next" action and press Enter -> ScreenMode
+	if !moveToAction(w, "next") {
+		t.Fatal("missing next action on ScreenAgents")
 	}
 	w.HandleKey(KeyEnter)
-	if w.step != StepConfirm {
-		t.Fatalf("expected StepConfirm, got %v", w.step)
+	if w.screen != ScreenMode {
+		t.Fatalf("expected ScreenMode, got %v", w.screen)
 	}
 
-	done, exec = w.HandleKey(KeyEnter)
-	if !done || !exec {
-		t.Fatalf("expected execute on confirm Enter, got done=%v exec=%v", done, exec)
+	// Select Safe with Enter, then back to Autopilot with Enter, then Next -> ScreenAddons
+	if !moveToItem(w, "mode", "safe") {
+		t.Fatal("missing safe radio")
+	}
+	w.HandleKey(KeyEnter)
+	if w.menu.chosen("mode") != "safe" {
+		t.Fatal("expected safe radio selected")
+	}
+	if !moveToItem(w, "mode", "yolo") {
+		t.Fatal("missing yolo radio")
+	}
+	w.HandleKey(KeyEnter)
+	if !moveToAction(w, "next") {
+		t.Fatal("missing next action on ScreenMode")
+	}
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenAddons {
+		t.Fatalf("expected ScreenAddons, got %v", w.screen)
+	}
+
+	// Verify individual MCP servers and skills are selectable with Enter.
+	if !moveToItem(w, "mcp", "context7-mcp") {
+		t.Fatal("expected individual MCP context7-mcp in ScreenAddons")
+	}
+	w.HandleKey(KeyEnter)
+	if !moveToItem(w, "skill", "frontend-craft") {
+		t.Fatal("expected individual skill frontend-craft in ScreenAddons")
+	}
+	w.HandleKey(KeyEnter)
+
+	if !moveToAction(w, "next") {
+		t.Fatal("missing next action on ScreenAddons")
+	}
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenConfirm {
+		t.Fatalf("expected ScreenConfirm, got %v", w.screen)
+	}
+	if len(w.mcps) != 1 || w.mcps[0] != "context7-mcp" {
+		t.Fatalf("expected context7-mcp selected, got %v", w.mcps)
+	}
+	if len(w.skills) != 1 || w.skills[0] != "frontend-craft" {
+		t.Fatalf("expected frontend-craft selected, got %v", w.skills)
+	}
+
+	// Confirm schedules pending install task.
+	w.HandleKey(KeyEnter)
+	if w.pending == nil {
+		t.Fatal("expected pending install task on Confirm")
 	}
 }
 
-func TestWizardRunDryRunAndQuit(t *testing.T) {
+func TestWizardModifyAndScreens(t *testing.T) {
 	w := NewWizard(context.Background(), testDeps(t))
-	var out bytes.Buffer
-	// Enter (Welcome) -> Enter (Harnesses) -> Enter (Mode) -> Enter (Addons) -> Enter (Confirm & Execute)
-	in := bytes.NewBufferString("\r\r\r\r\r")
-	if err := w.Run(context.Background(), in, &out); err != nil {
-		t.Fatalf("Run dry-run: %v", err)
+	if !moveToAction(w, "modify") {
+		t.Fatal("missing modify action on Home")
 	}
-	text := out.String()
-	if !strings.Contains(text, "Doctor Summary") || !strings.Contains(text, "Done.") {
-		t.Fatalf("expected Doctor Summary and Done in output, got:\n%s", text)
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenAgents {
+		t.Fatalf("expected ScreenAgents for modify, got %v", w.screen)
+	}
+	if !moveToItem(w, "agent", "claude") {
+		t.Fatal("missing claude agent")
+	}
+	w.HandleKey(KeyEnter)
+	moveToAction(w, "next")
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenModifyAct {
+		t.Fatalf("expected ScreenModifyAct, got %v", w.screen)
 	}
 
-	w2 := NewWizard(context.Background(), testDeps(t))
-	var out2 bytes.Buffer
-	if err := w2.Run(context.Background(), bytes.NewBufferString("q"), &out2); err != nil {
+	// Choose Switch to Safe -> ScreenConfirm -> schedule execModify
+	if !moveToAction(w, "mod-safe") {
+		t.Fatal("missing mod-safe action")
+	}
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenConfirm || w.destructive != "safe" {
+		t.Fatalf("expected ScreenConfirm with safe, got screen=%v act=%s", w.screen, w.destructive)
+	}
+	w.HandleKey(KeyEnter)
+	if w.pending == nil {
+		t.Fatal("expected pending modify task")
+	}
+
+	// Check Audit, Rollback, AutoUpdate, Sync screens render cleanly.
+	for _, act := range []string{"audit", "rollback", "autoupdate", "sync"} {
+		w.goTo(ScreenHome)
+		if !moveToAction(w, act) {
+			t.Fatalf("missing %s on Home", act)
+		}
+		w.HandleKey(KeyEnter)
+		var buf bytes.Buffer
+		w.Render(&buf)
+		if buf.Len() == 0 {
+			t.Fatalf("empty render for %s", act)
+		}
+	}
+}
+
+func TestWizardRunQuit(t *testing.T) {
+	w := NewWizard(context.Background(), testDeps(t))
+	var out bytes.Buffer
+	if err := w.Run(context.Background(), bytes.NewBufferString("q"), &out); err != nil {
 		t.Fatalf("Run quit: %v", err)
 	}
-	if !strings.Contains(out2.String(), "Exited without changes.") {
-		t.Fatalf("expected clean exit message, got:\n%s", out2.String())
+	if !strings.Contains(out.String(), "Exited.") {
+		t.Fatalf("expected clean exit message, got:\n%s", out.String())
 	}
 }

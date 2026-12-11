@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/sopwith-camel/sopwith-camel/internal/backup"
+	"github.com/sopwith-camel/sopwith-camel/internal/configaudit"
 	"github.com/sopwith-camel/sopwith-camel/internal/configpatch"
 	"github.com/sopwith-camel/sopwith-camel/internal/doctor"
 	"github.com/sopwith-camel/sopwith-camel/internal/installer"
@@ -15,15 +17,28 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/syncer"
 )
 
-// Step identifies the active screen in the terminal wizard.
-type Step int
+// Screen identifies the active menu in the terminal app.
+type Screen int
 
 const (
-	StepWelcome Step = iota
-	StepHarnesses
-	StepMode
-	StepAddons
-	StepConfirm
+	ScreenHome Screen = iota
+	ScreenAgents
+	ScreenMode
+	ScreenAddons
+	ScreenConfirm
+	ScreenModifyAct
+	ScreenAudit
+	ScreenRollback
+	ScreenAuto
+	ScreenSync
+)
+
+type flow int
+
+const (
+	flowInstall flow = iota
+	flowAdd
+	flowModify
 )
 
 // Deps groups the services required by the interactive TUI.
@@ -38,89 +53,61 @@ type Deps struct {
 	Installer    *installer.Service
 	Patcher      *configpatch.Engine
 	Syncer       *syncer.Engine
+	Audit        *configaudit.Engine
+	Backups      *backup.Store
 }
 
-type harnessItem struct {
-	ID        string
-	Name      string
-	Binary    string
-	Installed bool
-	Selected  bool
-}
+// task is work scheduled by a menu action; Run executes it outside raw key handling.
+type task func(ctx context.Context, in io.Reader, out io.Writer) error
 
-type packItem struct {
-	ID       string
-	Name     string
-	Summary  string
-	Selected bool
-}
-
-// Wizard holds the interactive state machine for sopwith-camel tui.
+// Wizard is the state machine behind `sopwith-camel tui`.
 type Wizard struct {
-	deps      Deps
-	step      Step
-	cursor    int
-	notice    string
-	scan      scanner.Report
-	report    doctor.Report
-	harnesses []harnessItem
-	modeIndex int // 0 = yolo (Autopilot default), 1 = safe
-	packs     []packItem
+	deps   Deps
+	screen Screen
+	flow   flow
+	menu   *menu
+	notice string
+	scan   scanner.Report
+	report doctor.Report
+
+	agents    []string // chosen harness ids for the current flow
+	autopilot bool
+	packs     []string
+	mcps      []string
+	skills    []string
+
+	destructive string // "unregister" or "uninstall" awaiting confirmation
+	rollbackID  string
+
+	pending     task
+	returnTo    Screen
+	quit        bool
+	installedID map[string]bool
 }
 
 // NewWizard initializes the wizard from current machine state.
 func NewWizard(ctx context.Context, deps Deps) *Wizard {
-	rep := deps.Doctor.CheckAll(ctx, deps.Catalog)
-	scanRep := scanner.Scan(ctx, deps.WorkspaceDir, deps.HomeDir)
-
-	installedMap := make(map[string]bool, len(rep.Harnesses))
-	anyInstalled := false
-	for _, h := range rep.Harnesses {
-		if h.Installed {
-			installedMap[h.ID] = true
-			anyInstalled = true
-		}
-	}
-
-	var items []harnessItem
-	for _, h := range deps.Catalog.List() {
-		inst := installedMap[h.ID]
-		sel := inst
-		if !anyInstalled && (h.ID == "claude" || h.ID == "codex" || h.ID == "opencode") {
-			sel = true
-		}
-		items = append(items, harnessItem{
-			ID:        h.ID,
-			Name:      h.Name,
-			Binary:    h.Binary,
-			Installed: inst,
-			Selected:  sel,
-		})
-	}
-
-	var packs []packItem
-	if deps.Addons != nil {
-		for _, p := range deps.Addons.ListPacks() {
-			packs = append(packs, packItem{
-				ID:      p.ID,
-				Name:    p.Name,
-				Summary: p.Description,
-			})
-		}
-	}
-
-	return &Wizard{
+	w := &Wizard{
 		deps:      deps,
-		step:      StepWelcome,
-		scan:      scanRep,
-		report:    rep,
-		harnesses: items,
-		modeIndex: 0, // Autopilot-first default per AGENTS.md
-		packs:     packs,
+		autopilot: true, // Autopilot-first default per AGENTS.md
+		scan:      scanner.Scan(ctx, deps.WorkspaceDir, deps.HomeDir),
+	}
+	w.refresh(ctx)
+	w.goTo(ScreenHome)
+	return w
+}
+
+func (w *Wizard) refresh(ctx context.Context) {
+	w.report = w.deps.Doctor.CheckAll(ctx, w.deps.Catalog)
+	w.installedID = map[string]bool{}
+	for _, h := range w.report.Harnesses {
+		if h.Installed {
+			w.installedID[h.ID] = true
+		}
 	}
 }
 
-// RunInteractive enters raw terminal mode on stdin and runs the wizard on stdout.
+// RunInteractive enters raw terminal mode on stdin and runs the app on stdout.
 func RunInteractive(ctx context.Context, deps Deps) error {
 	restore, err := enterRawMode()
 	if err != nil {
@@ -147,332 +134,163 @@ func (w *Wizard) Run(ctx context.Context, in io.Reader, out io.Writer) error {
 		if key == KeyNone {
 			continue
 		}
-		done, execute := w.HandleKey(key)
-		if done {
-			if !execute {
-				fmt.Fprintln(out, "\nExited without changes.")
+		if w.HandleKey(key) {
+			fmt.Fprintln(out, "\nExited. Run 'sopwith-camel tui' any time to come back.")
+			return nil
+		}
+		if w.pending == nil {
+			continue
+		}
+		t := w.pending
+		w.pending = nil
+		fmt.Fprint(out, "\x1b[2J\x1b[H")
+		if err := t(ctx, in, out); err != nil {
+			fmt.Fprintf(out, "\nError: %v\n", err)
+		}
+		fmt.Fprint(out, "\n  Press Enter to continue.\n")
+		for {
+			k, err := ReadKey(in)
+			if err != nil {
+				fmt.Fprintln(out, "\nCancelled.")
 				return nil
 			}
-			return w.Execute(ctx, out)
+			if k == KeyEnter || k == KeyQuit || k == KeyBack {
+				break
+			}
 		}
+		w.refresh(ctx)
+		w.goTo(w.returnTo)
 	}
 }
 
-// HandleKey updates wizard state for one keystroke. Returns (done, shouldExecute).
-func (w *Wizard) HandleKey(k Key) (bool, bool) {
+// HandleKey updates state for one keystroke and reports whether the app should exit.
+func (w *Wizard) HandleKey(k Key) bool {
 	w.notice = ""
-
-	if k == KeyQuit {
-		return true, false
-	}
-
-	switch w.step {
-	case StepWelcome:
-		if k == KeyEnter {
-			w.step = StepHarnesses
-			w.cursor = 0
+	switch k {
+	case KeyQuit:
+		return true
+	case KeyBack:
+		w.back()
+	case KeyUp:
+		w.menu.move(-1)
+	case KeyDown:
+		w.menu.move(1)
+	case KeyEnter, KeySpace:
+		if cur, ok := w.menu.current(); ok && k == KeySpace && cur.kind == kindAction {
+			break
 		}
-	case StepHarnesses:
-		switch k {
-		case KeyUp:
-			if w.cursor > 0 {
-				w.cursor--
-			}
-		case KeyDown:
-			if w.cursor < len(w.harnesses)-1 {
-				w.cursor++
-			}
-		case KeySpace:
-			if w.cursor >= 0 && w.cursor < len(w.harnesses) {
-				w.harnesses[w.cursor].Selected = !w.harnesses[w.cursor].Selected
-			}
-		case KeyBack:
-			w.step = StepWelcome
-			w.cursor = 0
-		case KeyEnter:
-			if len(w.SelectedHarnesses()) == 0 {
-				w.notice = "Select at least one agent with Space before continuing."
-				return false, false
-			}
-			w.step = StepMode
-			w.cursor = w.modeIndex
-		}
-	case StepMode:
-		switch k {
-		case KeyUp, KeyDown:
-			if k == KeyUp {
-				w.modeIndex = 0
-			} else {
-				w.modeIndex = 1
-			}
-			w.cursor = w.modeIndex
-		case KeySpace:
-			w.modeIndex = 1 - w.modeIndex
-			w.cursor = w.modeIndex
-		case KeyBack:
-			w.step = StepHarnesses
-			w.cursor = 0
-		case KeyEnter:
-			if len(w.packs) > 0 {
-				w.step = StepAddons
-				w.cursor = 0
-			} else {
-				w.step = StepConfirm
-				w.cursor = 0
-			}
-		}
-	case StepAddons:
-		switch k {
-		case KeyUp:
-			if w.cursor > 0 {
-				w.cursor--
-			}
-		case KeyDown:
-			if w.cursor < len(w.packs)-1 {
-				w.cursor++
-			}
-		case KeySpace:
-			if w.cursor >= 0 && w.cursor < len(w.packs) {
-				w.packs[w.cursor].Selected = !w.packs[w.cursor].Selected
-			}
-		case KeyBack:
-			w.step = StepMode
-			w.cursor = w.modeIndex
-		case KeyEnter:
-			w.step = StepConfirm
-			w.cursor = 0
-		}
-	case StepConfirm:
-		switch k {
-		case KeyBack:
-			if len(w.packs) > 0 {
-				w.step = StepAddons
-			} else {
-				w.step = StepMode
-			}
-			w.cursor = 0
-		case KeyEnter:
-			return true, true
+		if id, isAction := w.menu.activate(); isAction {
+			w.capture()
+			w.act(id)
 		}
 	}
-
-	return false, false
+	return w.quit
 }
 
-// SelectedHarnesses returns the IDs of all toggled harnesses.
-func (w *Wizard) SelectedHarnesses() []string {
-	var ids []string
-	for _, h := range w.harnesses {
-		if h.Selected {
-			ids = append(ids, h.ID)
-		}
+// capture stores the current menu's selections into wizard state.
+func (w *Wizard) capture() {
+	switch w.screen {
+	case ScreenAgents:
+		w.agents = w.menu.checked("agent")
+	case ScreenMode:
+		w.autopilot = w.menu.chosen("mode") != "safe"
+	case ScreenAddons:
+		w.packs = w.menu.checked("pack")
+		w.mcps = w.menu.checked("mcp")
+		w.skills = w.menu.checked("skill")
 	}
-	return ids
 }
 
-// SelectedPacks returns the IDs of all toggled packs.
-func (w *Wizard) SelectedPacks() []string {
-	var ids []string
-	for _, p := range w.packs {
-		if p.Selected {
-			ids = append(ids, p.ID)
+func (w *Wizard) back() {
+	w.capture()
+	switch w.screen {
+	case ScreenHome:
+	case ScreenAgents, ScreenAudit, ScreenRollback, ScreenAuto, ScreenSync:
+		w.goTo(ScreenHome)
+	case ScreenMode:
+		w.goTo(ScreenAgents)
+	case ScreenAddons:
+		if w.flow == flowInstall {
+			w.goTo(ScreenMode)
+		} else {
+			w.goTo(ScreenAgents)
 		}
+	case ScreenConfirm:
+		switch {
+		case w.rollbackID != "":
+			w.goTo(ScreenRollback)
+		case w.flow == flowModify:
+			w.goTo(ScreenModifyAct)
+		default:
+			w.goTo(ScreenAddons)
+		}
+	case ScreenModifyAct:
+		w.goTo(ScreenAgents)
 	}
-	return ids
+}
+
+func (w *Wizard) act(id string) {
+	switch id {
+	case "back":
+		w.back()
+	case "quit":
+		w.quit = true
+	case "next":
+		w.next()
+	default:
+		w.dispatch(id)
+	}
+}
+
+func (w *Wizard) next() {
+	switch w.screen {
+	case ScreenAgents:
+		if len(w.agents) == 0 {
+			w.notice = "Pick at least one agent first (highlight it and press Enter)."
+			return
+		}
+		switch w.flow {
+		case flowInstall:
+			w.goTo(ScreenMode)
+		case flowAdd:
+			w.goTo(ScreenAddons)
+		default:
+			w.goTo(ScreenModifyAct)
+		}
+	case ScreenMode:
+		w.goTo(ScreenAddons)
+	case ScreenAddons:
+		if w.flow == flowAdd && len(w.packs)+len(w.mcps)+len(w.skills) == 0 {
+			w.notice = "Pick at least one pack, MCP server, or skill first."
+			return
+		}
+		w.goTo(ScreenConfirm)
+	}
 }
 
 // SelectedMode returns configpatch.ModeYolo or configpatch.ModeSafe.
 func (w *Wizard) SelectedMode() configpatch.Mode {
-	if w.modeIndex == 1 {
-		return configpatch.ModeSafe
+	if w.autopilot {
+		return configpatch.ModeYolo
 	}
-	return configpatch.ModeYolo
+	return configpatch.ModeSafe
 }
 
-// Render draws the current step to out.
+// Render draws the current screen to out.
 func (w *Wizard) Render(out io.Writer) {
 	var b strings.Builder
 	b.WriteString("\x1b[2J\x1b[H")
-	modeTag := ""
+	tag := ""
 	if w.deps.DryRun {
-		modeTag = " [DRY-RUN]"
+		tag = " [DRY-RUN]"
 	}
-	fmt.Fprintf(&b, "Sopwith Camel v%s · Interactive CLI%s\n", w.deps.Version, modeTag)
-	b.WriteString(strings.Repeat("─", 56) + "\n\n")
-
-	switch w.step {
-	case StepWelcome:
-		b.WriteString("Step 1/5: Machine Scan\n\n")
-		fmt.Fprintf(&b, "  Platform:  %s/%s\n", w.report.OS, w.report.Arch)
-		fmt.Fprintf(&b, "  Workspace: %s\n", w.scan.Workspace)
-		fmt.Fprintf(&b, "  PATH shim: ~/.sopwith-camel/bin (in PATH: %v)\n", w.report.LocalBinInPath)
-		installedCount := 0
-		for _, h := range w.harnesses {
-			if h.Installed {
-				installedCount++
-			}
-		}
-		fmt.Fprintf(&b, "  Agents:    %d/%d detected on this machine\n\n", installedCount, len(w.harnesses))
-		b.WriteString("  [Enter] Start Setup   [q] Quit\n")
-
-	case StepHarnesses:
-		b.WriteString("Step 2/5: Choose AI Coding Agents\n\n")
-		for i, h := range w.harnesses {
-			pointer := "  "
-			if i == w.cursor {
-				pointer = "> "
-			}
-			check := "[ ]"
-			if h.Selected {
-				check = "[x]"
-			}
-			status := ""
-			if h.Installed {
-				status = " (installed)"
-			}
-			fmt.Fprintf(&b, "%s%s %-22s [%s]%s\n", pointer, check, h.Name, h.ID, status)
-		}
-		b.WriteString("\n  [Up/Down] Move   [Space] Toggle   [Enter] Next   [b] Back   [q] Quit\n")
-
-	case StepMode:
-		b.WriteString("Step 3/5: Permission Mode\n\n")
-		modes := []struct {
-			title string
-			desc  string
-		}{
-			{"Autopilot (Recommended)", "Agents edit files and run commands right away without prompting."},
-			{"Ask First (Safe)", "Agents pause and ask permission before editing files or running commands."},
-		}
-		for i, m := range modes {
-			pointer := "  "
-			if i == w.cursor {
-				pointer = "> "
-			}
-			radio := "( )"
-			if i == w.modeIndex {
-				radio = "(*)"
-			}
-			fmt.Fprintf(&b, "%s%s %s\n      %s\n", pointer, radio, m.title, m.desc)
-		}
-		b.WriteString("\n  [Up/Down] Choose   [Enter] Next   [b] Back   [q] Quit\n")
-
-	case StepAddons:
-		b.WriteString("Step 4/5: Optional MCP & Skill Packs\n")
-		b.WriteString("Leave all unchecked to install harnesses only.\n\n")
-		for i, p := range w.packs {
-			pointer := "  "
-			if i == w.cursor {
-				pointer = "> "
-			}
-			check := "[ ]"
-			if p.Selected {
-				check = "[x]"
-			}
-			fmt.Fprintf(&b, "%s%s %-24s %s\n", pointer, check, p.Name, p.Summary)
-		}
-		b.WriteString("\n  [Up/Down] Move   [Space] Toggle   [Enter] Next   [b] Back   [q] Quit\n")
-
-	case StepConfirm:
-		b.WriteString("Step 5/5: Confirm & Install\n\n")
-		fmt.Fprintf(&b, "  Agents: %s\n", strings.Join(w.SelectedHarnesses(), ", "))
-		modeLabel := "Autopilot (yolo)"
-		if w.SelectedMode() == configpatch.ModeSafe {
-			modeLabel = "Ask First (safe)"
-		}
-		fmt.Fprintf(&b, "  Mode:   %s\n", modeLabel)
-		packs := w.SelectedPacks()
-		if len(packs) == 0 {
-			b.WriteString("  Packs:  None (harnesses only)\n")
-		} else {
-			fmt.Fprintf(&b, "  Packs:  %s\n", strings.Join(packs, ", "))
-		}
-		if w.deps.DryRun {
-			b.WriteString("  Action: Dry-run preview (no files modified)\n")
-		}
-		b.WriteString("\n  [Enter] Install Now   [b] Back   [q] Quit\n")
-	}
-
+	fmt.Fprintf(&b, "Sopwith Camel v%s · Interactive CLI%s\n", w.deps.Version, tag)
+	b.WriteString(strings.Repeat("─", 60) + "\n\n")
+	w.menu.render(&b)
+	b.WriteString("\n" + strings.Repeat("─", 60) + "\n")
+	b.WriteString("  ↑/↓ move   Enter select   Esc back   q quit\n")
 	if w.notice != "" {
 		fmt.Fprintf(&b, "\n! %s\n", w.notice)
 	}
-
 	_, _ = io.WriteString(out, b.String())
-}
-
-// Execute runs install, PATH shim setup, optional pack sync, and final doctor summary.
-func (w *Wizard) Execute(ctx context.Context, out io.Writer) error {
-	fmt.Fprint(out, "\x1b[2J\x1b[H")
-	fmt.Fprintf(out, "Sopwith Camel v%s · Installing\n", w.deps.Version)
-	fmt.Fprintln(out, strings.Repeat("─", 56))
-
-	ids := w.SelectedHarnesses()
-	mode := w.SelectedMode()
-	results, err := w.deps.Installer.Install(ctx, installer.Request{
-		HarnessIDs: ids,
-		Mode:       mode,
-		DryRun:     w.deps.DryRun,
-	}, func(ev installer.Event) {
-		fmt.Fprintf(out, "[%-10s] (%-9s) %s\n", ev.HarnessID, ev.Stage, ev.Message)
-	})
-	if err != nil {
-		return err
-	}
-
-	if mode != configpatch.ModeSafe && w.hasWrapperShim(ids) {
-		pr, pathErr := w.deps.Patcher.EnsureShimPath("", w.deps.DryRun)
-		if pathErr != nil {
-			return pathErr
-		}
-		fmt.Fprintf(out, "[%-10s] (%-9s) %s\n", "path", "shim", pr.Summary)
-	}
-
-	if packs := w.SelectedPacks(); len(packs) > 0 && w.deps.Syncer != nil {
-		items, syncErr := w.deps.Syncer.Sync(syncer.Request{
-			HarnessIDs: ids,
-			PackIDs:    packs,
-			DryRun:     w.deps.DryRun,
-		})
-		if syncErr != nil {
-			return syncErr
-		}
-		for _, it := range items {
-			fmt.Fprintf(out, "[%-10s] (%-9s) %s: %s\n", it.HarnessID, it.Kind, it.ID, it.Summary)
-		}
-	}
-
-	fmt.Fprintln(out, "\nDoctor Summary")
-	fmt.Fprintln(out, strings.Repeat("─", 56))
-	rep := w.deps.Doctor.CheckAll(ctx, w.deps.Catalog)
-	for _, h := range rep.Harnesses {
-		instState := "missing"
-		if h.Installed {
-			instState = "installed"
-		}
-		modeState := "safe"
-		if h.YoloActive {
-			modeState = "yolo"
-		}
-		fmt.Fprintf(out, "%-10s %-10s %-6s %s\n", h.ID, instState, modeState, h.YoloDetail)
-	}
-
-	failed := 0
-	for _, r := range results {
-		if r.Status == "failed" {
-			failed++
-		}
-	}
-	if failed > 0 {
-		return fmt.Errorf("%d agent(s) failed to install", failed)
-	}
-	fmt.Fprintln(out, "\nDone.")
-	return nil
-}
-
-func (w *Wizard) hasWrapperShim(ids []string) bool {
-	for _, id := range ids {
-		if h, ok := w.deps.Catalog.Get(id); ok && h.Yolo.Strategy == registry.StrategyWrapperShim {
-			return true
-		}
-	}
-	return false
 }

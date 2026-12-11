@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -26,7 +28,7 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/tui"
 )
 
-var version = "0.3.4"
+var version = "0.3.5"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -74,7 +76,7 @@ func run(args []string) error {
 	case "gui", "serve":
 		return runGUI(rest, cat, addons, doc, inst, syncEng, store, homeDir, workspaceDir)
 	case "tui", "interactive":
-		return runTUI(rest, cat, addons, doc, inst, patcher, syncEng, homeDir, workspaceDir)
+		return runTUI(rest, cat, addons, doc, inst, patcher, syncEng, auditEng, store, homeDir, workspaceDir)
 	case "list":
 		return runList(cat)
 	case "packs":
@@ -116,6 +118,7 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 	fs := flag.NewFlagSet("gui", flag.ContinueOnError)
 	bind := fs.String("bind", "127.0.0.1", "address to bind HTTP server (use 0.0.0.0 for remote/Tailscale)")
 	port := fs.Int("port", 4242, "port for local Web GUI")
+	noOpen := fs.Bool("no-open", false, "do not automatically open the Web GUI in a browser")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -137,6 +140,7 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
 
+	openURL := guiBrowserURL(ln.Addr().String())
 	fmt.Printf("Sopwith Camel GUI running at http://%s\nPress Ctrl+C to stop.\n", ln.Addr().String())
 
 	errCh := make(chan error, 1)
@@ -148,6 +152,10 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 		errCh <- nil
 	}()
 
+	if !*noOpen {
+		go openBrowser(openURL)
+	}
+
 	select {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -158,7 +166,40 @@ func runGUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 	}
 }
 
-func runTUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog, doc *doctor.Checker, inst *installer.Service, patcher *configpatch.Engine, syncEng *syncer.Engine, homeDir, workspaceDir string) error {
+func guiBrowserURL(listenAddr string) string {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		return "http://" + listenAddr
+	}
+	if host == "0.0.0.0" || host == "::" || host == "" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		if os.Getenv("WSL_DISTRO_NAME") != "" {
+			if _, err := exec.LookPath("wslview"); err == nil {
+				cmd = exec.Command("wslview", url)
+			} else if _, err := exec.LookPath("cmd.exe"); err == nil {
+				cmd = exec.Command("cmd.exe", "/c", "start", "", url)
+			}
+		}
+		if cmd == nil {
+			cmd = exec.Command("xdg-open", url)
+		}
+	}
+	_ = cmd.Start()
+}
+
+func runTUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog, doc *doctor.Checker, inst *installer.Service, patcher *configpatch.Engine, syncEng *syncer.Engine, auditEng *configaudit.Engine, store *backup.Store, homeDir, workspaceDir string) error {
 	fs := flag.NewFlagSet("tui", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "preview install and sync commands without modifying files")
 	if err := fs.Parse(args); err != nil {
@@ -178,6 +219,8 @@ func runTUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog
 		Installer:    inst,
 		Patcher:      patcher,
 		Syncer:       syncEng,
+		Audit:        auditEng,
+		Backups:      store,
 	})
 }
 
@@ -441,7 +484,7 @@ func printUsage() {
 	fmt.Print(`Sopwith Camel: GUI-first outfitter for AI coding agent harnesses.
 
 Usage:
-  sopwith-camel [--bind 127.0.0.1] [--port 4242]   Start local Installer GUI (default)
+  sopwith-camel [--bind 127.0.0.1] [--port 4242] [--no-open]   Start local Web GUI (auto-opens browser)
   sopwith-camel tui [--dry-run]                    Start interactive terminal wizard (TUI)
   sopwith-camel list                               List Tier 1 harnesses
   sopwith-camel packs                              List Role Packs and MCP add-ons
