@@ -12,24 +12,9 @@ Free and open source under MIT. Optional hosted Setup Sync (`Plus`) is available
 
 ## Core Concepts
 
-Sopwith Camel organizes agent setup around four reversible operations:
+![Sopwith Camel Core Concepts](docs/core-concepts.excalidraw.svg)
 
-- **Install**: Installs official agent CLIs and applies **Autopilot (`yolo`)** defaults (with `Ask First (Safe)` as an opt-out).
-- **Protect**: Snapshots every modified config and shell profile to `~/.sopwith-camel/backups/` before writing, with instant `rollback`.
-- **Sync**: Registers shared MCP servers and workflow skills once across all selected agents without duplicating configs.
-- **Carry** *(optional)*: Encrypts your setup snapshot client-side (`AES-256-GCM`) to move your agent list, MCPs, and skills across machines.
-
-```mermaid
----
-config:
-  look: handDrawn
-  theme: neutral
----
-flowchart LR
-  A["1. Install<br/>CLIs + Autopilot"] --> B["2. Protect<br/>Backup + Logs"]
-  B --> C["3. Sync<br/>MCP + Skills"]
-  C -. "optional" .-> D["4. Carry<br/>Encrypted Setup Sync"]
-```
+Editable Excalidraw source: [docs/core-concepts.excalidraw](docs/core-concepts.excalidraw) (you can also open `docs/core-concepts.excalidraw.svg` directly in [excalidraw.com](https://excalidraw.com) or VS Code).
 
 ## Autopilot-First Direction
 
