@@ -29,11 +29,12 @@ Sopwith Camel follows an **Autopilot-first** workflow:
 
 ## Installation
 
-### Windows Desktop Installer (Recommended for PC)
+### Desktop Installers (Recommended: No CLI or Go Required)
 
-Download and run [`SopwithCamel-Setup-amd64.exe`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-Setup-amd64.exe) from [GitHub Releases](https://github.com/chunnylab/sopwith-camel/releases).
+- **Windows**: [`SopwithCamel-Setup-amd64.exe`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-Setup-amd64.exe) installs the native WebView2 desktop app, adds `sopwith-camel` CLI/TUI to `PATH`, creates Start Menu shortcuts, and registers Windows Uninstall.
+- **macOS (Apple Silicon & Intel Universal)**: [`SopwithCamel-macOS-universal.dmg`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-macOS-universal.dmg) (drag `Sopwith Camel.app` to Applications) or [`SopwithCamel-macOS-universal.pkg`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-macOS-universal.pkg) (installs `Sopwith Camel.app` + `sopwith-camel` CLI). First launch on unsigned builds: right-click -> **Open**.
 
-It installs the native **Sopwith Camel** desktop app (runs in its own window without opening a browser tab), adds `sopwith-camel` CLI/TUI to `PATH`, creates Start Menu shortcuts, and registers standard Windows Uninstall.
+All releases are on [GitHub Releases](https://github.com/chunnylab/sopwith-camel/releases).
 
 ### Prebuilt CLI Binary (No Go Required)
 
