@@ -26,7 +26,7 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/tui"
 )
 
-var version = "0.3.3"
+var version = "0.3.4"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
