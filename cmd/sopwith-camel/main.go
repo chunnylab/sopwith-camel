@@ -28,7 +28,7 @@ import (
 	"github.com/sopwith-camel/sopwith-camel/internal/tui"
 )
 
-var version = "0.3.5"
+var version = "0.3.6"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -202,17 +202,24 @@ func openBrowser(url string) {
 func runTUI(args []string, cat *registry.Catalog, addons *registry.AddonsCatalog, doc *doctor.Checker, inst *installer.Service, patcher *configpatch.Engine, syncEng *syncer.Engine, auditEng *configaudit.Engine, store *backup.Store, homeDir, workspaceDir string) error {
 	fs := flag.NewFlagSet("tui", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "preview install and sync commands without modifying files")
+	uninstall := fs.Bool("uninstall", false, "open directly on the Smart Uninstall screen")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	start := tui.ScreenHome
+	if *uninstall {
+		start = tui.ScreenUninstall
+	}
+
 	return tui.RunInteractive(ctx, tui.Deps{
 		Version:      version,
 		HomeDir:      homeDir,
 		WorkspaceDir: workspaceDir,
 		DryRun:       *dryRun,
+		StartScreen:  start,
 		Catalog:      cat,
 		Addons:       addons,
 		Doctor:       doc,
@@ -485,7 +492,7 @@ func printUsage() {
 
 Usage:
   sopwith-camel [--bind 127.0.0.1] [--port 4242] [--no-open]   Start local Web GUI (auto-opens browser)
-  sopwith-camel tui [--dry-run]                    Start interactive terminal wizard (TUI)
+  sopwith-camel tui [--dry-run] [--uninstall]      Start interactive terminal wizard (TUI)
   sopwith-camel list                               List Tier 1 harnesses
   sopwith-camel packs                              List Role Packs and MCP add-ons
   sopwith-camel scan                               Scan machine and workspace for recommendations

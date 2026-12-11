@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -32,6 +35,12 @@ func (w *Wizard) dispatch(id string) {
 		w.packs, w.mcps, w.skills = nil, nil, nil
 		w.rollbackID = ""
 		w.goTo(ScreenAgents)
+	case "clean-install":
+		w.flow = flowCleanInstall
+		w.agents = nil
+		w.packs, w.mcps, w.skills = nil, nil, nil
+		w.rollbackID = ""
+		w.goTo(ScreenAgents)
 	case "add":
 		w.flow = flowAdd
 		w.agents = nil
@@ -52,6 +61,12 @@ func (w *Wizard) dispatch(id string) {
 		w.goTo(ScreenAuto)
 	case "sync":
 		w.goTo(ScreenSync)
+	case "uninstall":
+		w.flow = flowUninstall
+		w.uOpts = nil
+		w.uAgents = nil
+		w.rollbackID = ""
+		w.goTo(ScreenUninstall)
 
 	case "mod-update", "mod-yolo", "mod-safe", "mod-unregister", "mod-uninstall":
 		w.destructive = strings.TrimPrefix(id, "mod-")
@@ -60,6 +75,14 @@ func (w *Wizard) dispatch(id string) {
 	case "exec-install":
 		w.schedule(ScreenHome, func(ctx context.Context, _ io.Reader, out io.Writer) error {
 			return w.Execute(ctx, out)
+		})
+	case "exec-clean-install":
+		w.schedule(ScreenHome, func(ctx context.Context, _ io.Reader, out io.Writer) error {
+			return w.execCleanInstall(ctx, out)
+		})
+	case "exec-uninstall":
+		w.schedule(ScreenHome, func(ctx context.Context, _ io.Reader, out io.Writer) error {
+			return w.execUninstall(ctx, out)
 		})
 	case "exec-sync":
 		w.schedule(ScreenHome, func(_ context.Context, _ io.Reader, out io.Writer) error {
@@ -107,15 +130,39 @@ func (w *Wizard) schedule(returnTo Screen, t task) {
 
 // Execute runs install, PATH shim setup, optional pack/MCP/skill sync, and final doctor summary.
 func (w *Wizard) Execute(ctx context.Context, out io.Writer) error {
+	return w.execInstall(ctx, out, false)
+}
+
+func (w *Wizard) execCleanInstall(ctx context.Context, out io.Writer) error {
+	fmt.Fprintf(out, "Sopwith Camel v%s · Clean Install (Reset & Reinstall)\n", w.deps.Version)
+	fmt.Fprintln(out, strings.Repeat("─", 60))
+
+	if len(w.agents) > 0 {
+		res, err := w.deps.Installer.Unregister(ctx, w.agents, w.deps.DryRun)
+		if err != nil {
+			return err
+		}
+		printItemResults(out, res)
+	}
+	if w.deps.Audit != nil {
+		rep := w.deps.Audit.Run(configaudit.Options{Fix: !w.deps.DryRun, DryRun: w.deps.DryRun})
+		fmt.Fprintf(out, "[%-10s] checked %d target(s), %d fixed\n", "audit", rep.CheckedFiles, rep.FixedCount)
+	}
+	fmt.Fprintln(out)
+	return w.execInstall(ctx, out, true)
+}
+
+func (w *Wizard) execInstall(ctx context.Context, out io.Writer, forceReinstall bool) error {
 	fmt.Fprintf(out, "Sopwith Camel v%s · Installing\n", w.deps.Version)
 	fmt.Fprintln(out, strings.Repeat("─", 60))
 
 	ids := w.agents
 	mode := w.SelectedMode()
 	results, err := w.deps.Installer.Install(ctx, installer.Request{
-		HarnessIDs: ids,
-		Mode:       mode,
-		DryRun:     w.deps.DryRun,
+		HarnessIDs:     ids,
+		Mode:           mode,
+		DryRun:         w.deps.DryRun,
+		ForceReinstall: forceReinstall,
 	}, func(ev installer.Event) {
 		fmt.Fprintf(out, "[%-10s] (%-9s) %s\n", ev.HarnessID, ev.Stage, ev.Message)
 	})
@@ -241,6 +288,132 @@ func (w *Wizard) execModify(ctx context.Context, _ io.Reader, out io.Writer) err
 	w.printDoctor(ctx, out)
 	fmt.Fprintln(out, "\nDone.")
 	return nil
+}
+
+func (w *Wizard) execUninstall(ctx context.Context, out io.Writer) error {
+	fmt.Fprintf(out, "Sopwith Camel v%s · Smart Uninstall\n", w.deps.Version)
+	fmt.Fprintln(out, strings.Repeat("─", 60))
+
+	if len(w.uAgents) > 0 {
+		results, err := w.deps.Installer.Uninstall(ctx, w.uAgents, w.deps.DryRun)
+		if err != nil {
+			return err
+		}
+		printItemResults(out, results)
+	}
+
+	if w.uOpts["shims"] {
+		var toUnreg []string
+		uninstalled := toSet(w.uAgents)
+		for id := range w.installedID {
+			if !uninstalled[id] {
+				toUnreg = append(toUnreg, id)
+			}
+		}
+		if len(toUnreg) > 0 {
+			res, err := w.deps.Installer.Unregister(ctx, toUnreg, w.deps.DryRun)
+			if err != nil {
+				fmt.Fprintf(out, "[%-10s] warning: %v\n", "shims", err)
+			} else {
+				printItemResults(out, res)
+			}
+		}
+		binDir := filepath.Join(w.deps.HomeDir, ".sopwith-camel", "bin")
+		if w.deps.DryRun {
+			fmt.Fprintf(out, "[%-10s] [dry-run] would remove %s\n", "shims", binDir)
+		} else if err := os.RemoveAll(binDir); err != nil {
+			fmt.Fprintf(out, "[%-10s] warning: %v\n", "shims", err)
+		} else {
+			fmt.Fprintf(out, "[%-10s] removed %s\n", "shims", binDir)
+		}
+	}
+
+	if w.uOpts["autoupdate"] {
+		if w.deps.DryRun {
+			fmt.Fprintf(out, "[%-10s] [dry-run] would disable scheduled auto-update\n", "autoupdate")
+		} else if err := autoupdate.NewScheduler().Disable(ctx); err != nil {
+			fmt.Fprintf(out, "[%-10s] warning: %v\n", "autoupdate", err)
+		} else {
+			fmt.Fprintf(out, "[%-10s] disabled schedule\n", "autoupdate")
+		}
+	}
+
+	if w.uOpts["data"] {
+		dataDir := filepath.Join(w.deps.HomeDir, ".sopwith-camel")
+		if w.deps.DryRun {
+			fmt.Fprintf(out, "[%-10s] [dry-run] would delete %s\n", "data", dataDir)
+		} else if err := os.RemoveAll(dataDir); err != nil {
+			return fmt.Errorf("remove %s: %w", dataDir, err)
+		} else {
+			fmt.Fprintf(out, "[%-10s] deleted %s\n", "data", dataDir)
+		}
+	}
+
+	if w.uOpts["self"] {
+		if err := removeSelfBinary(w.deps.HomeDir, w.deps.DryRun, out); err != nil {
+			return err
+		}
+		if !w.deps.DryRun {
+			w.exitAfterTask = true
+		}
+	}
+
+	fmt.Fprintln(out, "\nUninstall complete.")
+	return nil
+}
+
+func removeSelfBinary(homeDir string, dryRun bool, out io.Writer) error {
+	var targets []string
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		targets = append(targets, exe)
+	}
+	if runtime.GOOS == "windows" {
+		if localApp := os.Getenv("LOCALAPPDATA"); localApp != "" {
+			p := filepath.Join(localApp, "sopwith-camel", "bin", "sopwith-camel.exe")
+			if !containsString(targets, p) {
+				targets = append(targets, p)
+			}
+		}
+	} else if homeDir != "" {
+		p := filepath.Join(homeDir, ".local", "bin", "sopwith-camel")
+		if !containsString(targets, p) {
+			targets = append(targets, p)
+		}
+	}
+
+	for _, p := range targets {
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		if dryRun {
+			fmt.Fprintf(out, "[%-10s] [dry-run] would remove %s\n", "binary", p)
+			continue
+		}
+		if runtime.GOOS == "windows" {
+			// Running .exe cannot be unlinked directly on Windows; delete shortly after exit.
+			cmd := exec.Command("cmd.exe", "/C", fmt.Sprintf("timeout /t 2 /nobreak >nul & del /f /q \"%s\"", p))
+			if err := cmd.Start(); err != nil {
+				fmt.Fprintf(out, "[%-10s] could not schedule removal of %s: %v\n", "binary", p, err)
+				continue
+			}
+			fmt.Fprintf(out, "[%-10s] scheduled removal on exit: %s\n", "binary", p)
+		} else {
+			if err := os.Remove(p); err != nil {
+				return fmt.Errorf("remove %s: %w", p, err)
+			}
+			fmt.Fprintf(out, "[%-10s] removed %s\n", "binary", p)
+		}
+	}
+	return nil
+}
+
+func containsString(items []string, target string) bool {
+	for _, it := range items {
+		if it == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *Wizard) execAuditFix(out io.Writer) error {

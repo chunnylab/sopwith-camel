@@ -34,6 +34,8 @@ func (w *Wizard) goTo(s Screen) {
 		w.menu = w.buildAutoMenu()
 	case ScreenSync:
 		w.menu = w.buildSyncMenu()
+	case ScreenUninstall:
+		w.menu = w.buildUninstallMenu()
 	}
 	w.menu.start()
 }
@@ -54,12 +56,14 @@ func (w *Wizard) buildHomeMenu() *menu {
 		fmt.Sprintf("  Agents:    %d/%d installed (%d Autopilot)   PATH shim: %v", installed, len(w.report.Harnesses), yoloCount, w.report.LocalBinInPath),
 	)
 	m.action("install", "Install / Configure Agents", "Install AI coding agents, set Autopilot/Safe, add MCP & skills")
+	m.action("clean-install", "Clean Install (Reset & Reinstall)", "Reset shims, force-reinstall agents, and apply fresh config")
 	m.action("add", "Add MCP Servers & Skills", "Sync role packs, MCP servers, or skills to installed agents")
 	m.action("modify", "Modify Installed Agents", "Update, switch Autopilot/Safe mode, unregister, or uninstall")
 	m.action("audit", "Audit & Fix Configs", "Check for duplicate aliases, broken symlinks, or invalid JSON/TOML")
 	m.action("rollback", "Rollback Backup", "Restore a previous config snapshot from ~/.sopwith-camel/backups")
 	m.action("autoupdate", "Auto-Update", "Update installed agents now or manage scheduled updates")
 	m.action("sync", "Setup Sync (Cloud)", "Sign in, push, or pull encrypted setup snapshots")
+	m.action("uninstall", "Smart Uninstall (Agents / App)", "Remove agent CLIs, shims, schedules, or sopwith-camel itself")
 	m.action("quit", "Quit", "Exit without making changes")
 	return m
 }
@@ -71,6 +75,8 @@ func (w *Wizard) buildAgentsMenu() *menu {
 		title = "Modify: Choose Agents"
 	} else if w.flow == flowAdd {
 		title = "Add MCP & Skills: Choose Target Agents"
+	} else if w.flow == flowCleanInstall {
+		title = "Clean Install: Choose Agents"
 	}
 	m := newMenu(title, intro)
 
@@ -92,7 +98,7 @@ func (w *Wizard) buildAgentsMenu() *menu {
 	for _, h := range w.deps.Catalog.List() {
 		on := selected[h.ID]
 		if useDefault {
-			if w.flow == flowInstall && !anyInstalled {
+			if (w.flow == flowInstall || w.flow == flowCleanInstall) && !anyInstalled {
 				on = h.ID == "claude" || h.ID == "codex" || h.ID == "opencode"
 			} else {
 				on = w.installedID[h.ID]
@@ -186,7 +192,10 @@ func (w *Wizard) buildConfirmMenu() *menu {
 	}
 
 	switch w.flow {
-	case flowInstall:
+	case flowInstall, flowCleanInstall:
+		if w.flow == flowCleanInstall {
+			m.info("Action: Clean Install (reset shims + force-reinstall + fresh config)")
+		}
 		m.info("Agents: " + strings.Join(w.agents, ", "))
 		modeLabel := "Autopilot (yolo)"
 		if !w.autopilot {
@@ -199,7 +208,22 @@ func (w *Wizard) buildConfirmMenu() *menu {
 		if w.deps.DryRun {
 			m.info("Action: Dry-run preview (no files modified)")
 		}
-		m.action("exec-install", "Install & Configure Now", "Run installer, PATH shim, and MCP/skill sync")
+		if w.flow == flowCleanInstall {
+			m.action("exec-clean-install", "Clean Install & Reconfigure Now", "Reset shims, force reinstall agents, and sync fresh config")
+		} else {
+			m.action("exec-install", "Install & Configure Now", "Run installer, PATH shim, and MCP/skill sync")
+		}
+	case flowUninstall:
+		m.info("Action:       Smart Uninstall")
+		m.info("Reset shims:  " + yesNo(w.uOpts["shims"]))
+		m.info("Stop auto-up: " + yesNo(w.uOpts["autoupdate"]))
+		m.info("Delete data:  " + yesNo(w.uOpts["data"]) + " (~/.sopwith-camel)")
+		m.info("Remove CLI:   " + yesNo(w.uOpts["self"]) + " (sopwith-camel binary)")
+		m.info("Agent CLIs:   " + listOrNone(w.uAgents))
+		if w.deps.DryRun {
+			m.info("Note:         Dry-run preview (nothing deleted)")
+		}
+		m.action("exec-uninstall", "Confirm & Uninstall Now", "Remove the selected items")
 	case flowAdd:
 		m.info("Agents: " + strings.Join(w.agents, ", "))
 		m.info("Packs:  " + listOrNone(w.packs))
@@ -320,6 +344,55 @@ func (w *Wizard) buildSyncMenu() *menu {
 	}
 	m.action("back", "<- Back", "Return to main menu")
 	return m
+}
+
+func (w *Wizard) buildUninstallMenu() *menu {
+	m := newMenu(
+		"Smart Uninstall",
+		"Press Enter to select what to remove, then choose Review & Uninstall at the bottom.",
+	)
+	defaults := w.uOpts == nil
+	hasOpt := func(id string, def bool) bool {
+		if defaults {
+			return def
+		}
+		return w.uOpts[id]
+	}
+
+	m.header("Sopwith Camel Components")
+	m.check("uopt", "shims", "Reset shims & permission patches", "Restore Safe configs & clear ~/.sopwith-camel/bin", hasOpt("shims", true))
+	m.check("uopt", "autoupdate", "Disable scheduled Auto-Update", "Remove cron / Task Scheduler background job", hasOpt("autoupdate", true))
+	m.check("uopt", "data", "Delete ~/.sopwith-camel data", "Remove backups, logs, and Setup Sync config", hasOpt("data", false))
+	m.check("uopt", "self", "Remove sopwith-camel binary", "Uninstall sopwith-camel CLI from this machine", hasOpt("self", true))
+
+	selectedAgents := toSet(w.uAgents)
+	var installed []string
+	for _, h := range w.deps.Catalog.List() {
+		if w.installedID[h.ID] {
+			installed = append(installed, h.ID)
+		}
+	}
+	if len(installed) > 0 {
+		m.header("Installed AI Agent CLIs (optional)")
+		for _, h := range w.deps.Catalog.List() {
+			if w.installedID[h.ID] {
+				m.check("uagent", h.ID, h.Name, "Uninstall "+h.Binary+" CLI", selectedAgents[h.ID])
+			}
+		}
+	} else {
+		m.info("No installed AI agent CLIs detected on this machine.")
+	}
+
+	m.action("next", "Review & Uninstall ->", "Preview everything before removing")
+	m.action("back", "<- Back", "Return to main menu")
+	return m
+}
+
+func yesNo(v bool) string {
+	if v {
+		return "Yes"
+	}
+	return "No"
 }
 
 func toSet(items []string) map[string]bool {

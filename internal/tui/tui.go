@@ -31,14 +31,17 @@ const (
 	ScreenRollback
 	ScreenAuto
 	ScreenSync
+	ScreenUninstall
 )
 
 type flow int
 
 const (
 	flowInstall flow = iota
+	flowCleanInstall
 	flowAdd
 	flowModify
+	flowUninstall
 )
 
 // Deps groups the services required by the interactive TUI.
@@ -47,6 +50,7 @@ type Deps struct {
 	HomeDir      string
 	WorkspaceDir string
 	DryRun       bool
+	StartScreen  Screen
 	Catalog      *registry.Catalog
 	Addons       *registry.AddonsCatalog
 	Doctor       *doctor.Checker
@@ -76,8 +80,11 @@ type Wizard struct {
 	mcps      []string
 	skills    []string
 
-	destructive string // "unregister" or "uninstall" awaiting confirmation
-	rollbackID  string
+	destructive   string // "unregister" or "uninstall" awaiting confirmation
+	rollbackID    string
+	uOpts         map[string]bool
+	uAgents       []string
+	exitAfterTask bool
 
 	pending     task
 	returnTo    Screen
@@ -93,7 +100,12 @@ func NewWizard(ctx context.Context, deps Deps) *Wizard {
 		scan:      scanner.Scan(ctx, deps.WorkspaceDir, deps.HomeDir),
 	}
 	w.refresh(ctx)
-	w.goTo(ScreenHome)
+	if deps.StartScreen == ScreenUninstall {
+		w.flow = flowUninstall
+		w.goTo(ScreenUninstall)
+	} else {
+		w.goTo(ScreenHome)
+	}
 	return w
 }
 
@@ -158,6 +170,9 @@ func (w *Wizard) Run(ctx context.Context, in io.Reader, out io.Writer) error {
 				break
 			}
 		}
+		if w.exitAfterTask {
+			return nil
+		}
 		w.refresh(ctx)
 		w.goTo(w.returnTo)
 	}
@@ -198,6 +213,9 @@ func (w *Wizard) capture() {
 		w.packs = w.menu.checked("pack")
 		w.mcps = w.menu.checked("mcp")
 		w.skills = w.menu.checked("skill")
+	case ScreenUninstall:
+		w.uOpts = toSet(w.menu.checked("uopt"))
+		w.uAgents = w.menu.checked("uagent")
 	}
 }
 
@@ -205,12 +223,12 @@ func (w *Wizard) back() {
 	w.capture()
 	switch w.screen {
 	case ScreenHome:
-	case ScreenAgents, ScreenAudit, ScreenRollback, ScreenAuto, ScreenSync:
+	case ScreenAgents, ScreenAudit, ScreenRollback, ScreenAuto, ScreenSync, ScreenUninstall:
 		w.goTo(ScreenHome)
 	case ScreenMode:
 		w.goTo(ScreenAgents)
 	case ScreenAddons:
-		if w.flow == flowInstall {
+		if w.flow == flowInstall || w.flow == flowCleanInstall {
 			w.goTo(ScreenMode)
 		} else {
 			w.goTo(ScreenAgents)
@@ -219,6 +237,8 @@ func (w *Wizard) back() {
 		switch {
 		case w.rollbackID != "":
 			w.goTo(ScreenRollback)
+		case w.flow == flowUninstall:
+			w.goTo(ScreenUninstall)
 		case w.flow == flowModify:
 			w.goTo(ScreenModifyAct)
 		default:
@@ -250,7 +270,7 @@ func (w *Wizard) next() {
 			return
 		}
 		switch w.flow {
-		case flowInstall:
+		case flowInstall, flowCleanInstall:
 			w.goTo(ScreenMode)
 		case flowAdd:
 			w.goTo(ScreenAddons)
@@ -262,6 +282,12 @@ func (w *Wizard) next() {
 	case ScreenAddons:
 		if w.flow == flowAdd && len(w.packs)+len(w.mcps)+len(w.skills) == 0 {
 			w.notice = "Pick at least one pack, MCP server, or skill first."
+			return
+		}
+		w.goTo(ScreenConfirm)
+	case ScreenUninstall:
+		if len(w.uOpts) == 0 && len(w.uAgents) == 0 {
+			w.notice = "Select at least one item to remove."
 			return
 		}
 		w.goTo(ScreenConfirm)

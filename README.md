@@ -150,7 +150,17 @@ Open `http://127.0.0.1:4242` locally, or `http://<your-vpn-or-host-ip>:4242` whe
 
 ## Uninstall
 
-### 1. Remove managed agents or shims (optional)
+### Smart TUI Uninstall (Recommended)
+
+Run the interactive uninstaller to choose exactly what to remove (agent CLIs, shims/patches, Auto-Update schedule, `~/.sopwith-camel` data, or the `sopwith-camel` binary itself):
+
+```bash
+sopwith-camel tui --uninstall
+# Preview without deleting anything:
+sopwith-camel tui --uninstall --dry-run
+```
+
+### 1. Remove managed agents or shims (headless CLI)
 
 Before removing `sopwith-camel`, you can unregister Sopwith Camel shims/configs (keeps the agent binaries) or uninstall the agents completely via `sopwith-camel tui` (**Modify Installed Agents**) or headless CLI:
 

@@ -216,6 +216,64 @@ func TestWizardModifyAndScreens(t *testing.T) {
 	}
 }
 
+func TestWizardCleanInstallAndSmartUninstall(t *testing.T) {
+	deps := testDeps(t)
+	w := NewWizard(context.Background(), deps)
+
+	// Clean Install flow: Home -> clean-install -> Agents -> Mode -> Addons -> Confirm
+	if !moveToAction(w, "clean-install") {
+		t.Fatal("missing clean-install on Home")
+	}
+	w.HandleKey(KeyEnter)
+	if w.screen != ScreenAgents || w.flow != flowCleanInstall {
+		t.Fatalf("expected ScreenAgents with flowCleanInstall, got screen=%v flow=%v", w.screen, w.flow)
+	}
+	moveToAction(w, "next")
+	w.HandleKey(KeyEnter) // ScreenMode
+	moveToAction(w, "next")
+	w.HandleKey(KeyEnter) // ScreenAddons
+	moveToAction(w, "next")
+	w.HandleKey(KeyEnter) // ScreenConfirm
+	if w.screen != ScreenConfirm || w.flow != flowCleanInstall {
+		t.Fatalf("expected ScreenConfirm for clean-install, got screen=%v flow=%v", w.screen, w.flow)
+	}
+	if !moveToAction(w, "exec-clean-install") {
+		t.Fatal("missing exec-clean-install action on Confirm")
+	}
+	w.HandleKey(KeyEnter)
+	if w.pending == nil {
+		t.Fatal("expected pending clean-install task")
+	}
+
+	// Smart Uninstall flow via StartScreen
+	deps.StartScreen = ScreenUninstall
+	wu := NewWizard(context.Background(), deps)
+	if wu.screen != ScreenUninstall || wu.flow != flowUninstall {
+		t.Fatalf("expected ScreenUninstall, got screen=%v flow=%v", wu.screen, wu.flow)
+	}
+	if !moveToAction(wu, "next") {
+		t.Fatal("missing next on ScreenUninstall")
+	}
+	wu.HandleKey(KeyEnter)
+	if wu.screen != ScreenConfirm {
+		t.Fatalf("expected ScreenConfirm from ScreenUninstall, got %v", wu.screen)
+	}
+	if !moveToAction(wu, "exec-uninstall") {
+		t.Fatal("missing exec-uninstall on ScreenConfirm")
+	}
+	wu.HandleKey(KeyEnter)
+	if wu.pending == nil {
+		t.Fatal("expected pending uninstall task")
+	}
+	var out bytes.Buffer
+	if err := wu.pending(context.Background(), bytes.NewBuffer(nil), &out); err != nil {
+		t.Fatalf("dry-run uninstall failed: %v", err)
+	}
+	if !strings.Contains(out.String(), "Uninstall complete.") {
+		t.Fatalf("expected Uninstall complete in output, got:\n%s", out.String())
+	}
+}
+
 func TestWizardRunQuit(t *testing.T) {
 	w := NewWizard(context.Background(), testDeps(t))
 	var out bytes.Buffer
