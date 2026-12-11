@@ -29,28 +29,23 @@ Sopwith Camel follows an **Autopilot-first** workflow:
 
 ## Installation
 
-### Desktop Installers (Recommended: No CLI or Go Required)
+### Quick Install (CLI & Interactive TUI)
 
-- **Windows**: [`SopwithCamel-Setup-amd64.exe`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-Setup-amd64.exe) installs the native WebView2 desktop app, adds `sopwith-camel` CLI/TUI to `PATH`, creates Start Menu shortcuts, and registers Windows Uninstall.
-- **macOS (Apple Silicon & Intel Universal)**: [`SopwithCamel-macOS-universal.dmg`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-macOS-universal.dmg) (drag `Sopwith Camel.app` to Applications) or [`SopwithCamel-macOS-universal.pkg`](https://github.com/chunnylab/sopwith-camel/releases/latest/download/SopwithCamel-macOS-universal.pkg) (installs `Sopwith Camel.app` + `sopwith-camel` CLI). First launch on unsigned builds: right-click -> **Open**.
-
-All releases are on [GitHub Releases](https://github.com/chunnylab/sopwith-camel/releases).
-
-### Prebuilt CLI Binary (No Go Required)
-
-Download the latest release binary with SHA256 verification:
+Download the latest release binary with SHA256 verification (no Go required):
 
 ```bash
 # Linux / macOS / WSL2
 curl -fsSL https://raw.githubusercontent.com/chunnylab/sopwith-camel/main/scripts/install.sh | sh
+sopwith-camel tui
 ```
 
 ```powershell
 # Windows (PowerShell)
 irm https://raw.githubusercontent.com/chunnylab/sopwith-camel/main/scripts/install.ps1 | iex
+sopwith-camel tui
 ```
 
-You can also download archives directly from [GitHub Releases](https://github.com/chunnylab/sopwith-camel/releases).
+> **Note on Desktop Installers (`.exe` / `.dmg`):** Standalone desktop installers are currently paused while we focus on the CLI/TUI experience and until proper OS code-signing (Apple Developer ID / Windows Authenticode) is in place.
 
 ### Build from Source (Prerequisites)
 

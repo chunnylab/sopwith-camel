@@ -1,31 +1,29 @@
 # Sopwith Camel Roadmap
 
-Sopwith Camel is built in stages as an open-source (MIT) project: start with a reliable Web GUI installer, add a keyboard-driven terminal TUI, ship standalone compiled desktop binaries for PC, and offer an optional Plus supporter tier for hosted Setup Sync.
+**Ultimate Goal: Easiest Installer & Safe.**
+Set up every AI coding agent CLI in one step with Autopilot-first defaults, automatic config backups before every write, and zero friction across Linux, macOS, WSL2, and Windows.
 
-## v0.1.x - Web GUI Edition (Current)
+![Sopwith Camel Sketchy Roadmap](docs/roadmap.svg)
 
-- Embedded single-binary Go server and Web UI (`v0.1.0 · Web`)
-- Autopilot-first Setup Wizard and Manage Hub for `claude`, `agy`, `codex`, `opencode`, `cursor`, and `copilot`
-- Headless CLI commands (`list`, `scan`, `doctor`, `install`, `update`, `unregister`, `uninstall`, `sync`, `audit`, `rollback`, `version`)
+## Stage 1: Core Engine & Web Hub (Done)
+
+- Single-binary Go server and embedded Web Hub
+- Autopilot-first (`yolo`) configuration and Safe opt-out for `claude`, `agy`, `codex`, `opencode`, `cursor`, and `copilot`
 - Automatic config snapshots in `~/.sopwith-camel/backups/` and diagnostic logs in `~/.sopwith-camel/logs/events.jsonl`
-- Verified on Linux (Ubuntu, Fedora, Debian with Go 1.22+), WSL2, and native Windows
-- **Shipped (CLI)**: `autoupdate` (on-demand and scheduled) and `setup` (Setup Sync client and self-hostable server with encrypted snapshots and license keys)
-- **Still needed before selling**: hosted server with HTTPS, payment webhook that issues license keys, Web GUI screens for both features, vendor security advisory feed for patch alerts
+- Verified on Linux (Ubuntu, Debian, Fedora), WSL2, and native Windows
 
-## v0.2.x - Interactive CLI / TUI Installer
+## Stage 2: CLI-First & Interactive TUI (Current Focus)
 
-- Full-screen terminal wizard (`sopwith-camel tui`) built for SSH, containers, and keyboard-only workflows
-- Arrow-key navigation, `Space` multi-select checkboxes for agents and packs, and `Enter` Next/Back steps
-- Live step-by-step progress output and doctor summary directly in the terminal
+- Interactive terminal wizard (`sopwith-camel tui`) with arrow keys, `Space` multi-select, and live Doctor summary
+- Headless CLI (`list`, `scan`, `doctor`, `install`, `update`, `uninstall`, `sync`, `audit`, `rollback`, `autoupdate`)
+- One-line SHA256-verified installers (`scripts/install.sh` for Linux/macOS/WSL2, `scripts/install.ps1` for Windows)
+- **Next**: Smart CLI preflight (auto-detect/guide missing `npm`, `brew`, or WSL2) and Homebrew Tap (`brew install chunnylab/tap/sopwith-camel`)
 
-## v0.3.x - Compiled Native Desktop App (PC First)
+## Stage 3: Hosted Setup Sync (Optional Plus)
 
-- Prebuilt binary releases on GitHub Releases for Windows (`.exe`), macOS, and Linux (no Go toolchain required to install)
-- Standalone desktop wrapper (native window and system tray hub) so PC users can double-click and manage agents without opening a browser tab
+- Zero-knowledge encrypted setup snapshots (`PBKDF2-SHA256` + `AES-256-GCM`) via `sopwith-camel setup push` / `pull`
+- Customer Portal and Stripe Live billing at `sopwith.chunnylab.com` (7-day trial, cancel anytime)
 
-## Optional Plus Supporter Tier ($5/year or $3/3 months)
+## Stage 4: Signed Desktop Installers (Paused)
 
-All local features (installer, Autopilot configuration, local backups, Manage Hub, and local Auto-Update) remain free and open source. Optional Plus (7-day trial, cancel anytime) funds sync hosting and ongoing development:
-
-- **Setup Sync (hosted setup backup)**: Sync installed agents, MCP servers, workflow skills, and Autopilot settings across PC, laptop, WSL2, and remote Linux boxes using client-side encrypted JSON snapshots (zero-knowledge storage; no project Git repository required)
-- **Customer Portal**: Manage keys, rotate sync keys, and cancel or update billing without losing access before the current period ends
+- Native WebView2 (`SopwithCamel-Setup-amd64.exe`) and macOS WKWebView (`.dmg` / `.pkg`) prototypes exist in `v0.3.x`, but public distribution is paused until Windows Authenticode and Apple Developer ID ($99/yr) code signing are set up to avoid OS SmartScreen/Gatekeeper warnings.
